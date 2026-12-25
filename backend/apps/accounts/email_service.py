@@ -13,14 +13,17 @@ Configure via environment variables:
   FRONTEND_URL=https://toofreshtowaste.in   (for generating email links)
 """
 
+import html
 import os
 import logging
+from urllib.parse import urlparse
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://127.0.0.1:5500')
-EMAIL_FROM = os.getenv('EMAIL_FROM', 'Too Fresh To Waste <noreply@toofreshtowaste.in>')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://127.0.0.1:5500').rstrip('/')
+SITE_DOMAIN = os.getenv('SITE_DOMAIN', '').strip() or urlparse(FRONTEND_URL).hostname or 'localhost'
+EMAIL_FROM = os.getenv('EMAIL_FROM', f'Too Fresh To Waste <noreply@{SITE_DOMAIN}>')
 EMAIL_PROVIDER = os.getenv('EMAIL_PROVIDER', 'smtp')
 EMAIL_API_KEY = os.getenv('EMAIL_API_KEY', '')
 
@@ -69,7 +72,7 @@ def _base_email_html(title: str, preheader: str, body_html: str) -> str:
       </div>
       <div class="footer">
         <p>Too Fresh To Waste · Chandigarh, India</p>
-        <p>You received this email because an account was created or an action was requested on <a href="{FRONTEND_URL}" style="color:#FF788D;">toofreshtowaste.in</a>.<br/>
+        <p>You received this email because an account was created or an action was requested on <a href="{FRONTEND_URL}" style="color:#FF788D;">{SITE_DOMAIN}</a>.<br/>
         If you did not request this, you can safely ignore this email.</p>
       </div>
     </div>
@@ -80,6 +83,8 @@ def _base_email_html(title: str, preheader: str, body_html: str) -> str:
 
 def _verification_email_html(name: str, verification_url: str) -> tuple[str, str, str]:
     """Returns (subject, text_body, html_body) for verification email."""
+    safe_name = html.escape(str(name))
+    safe_url = html.escape(str(verification_url), quote=True)
     subject = "Verify your email — Too Fresh To Waste"
     text_body = f"""Hi {name},
 
@@ -94,16 +99,16 @@ If you didn't create an account, you can safely ignore this email.
 — The Too Fresh To Waste Team"""
 
     body_html = f"""
-        <h2>Welcome to Too Fresh To Waste, {name}! 🎉</h2>
+        <h2>Welcome to Too Fresh To Waste, {safe_name}! 🎉</h2>
         <p>You're almost ready to start rescuing surplus food from amazing local cafes and bakeries near you.</p>
         <p>Please verify your email address to activate your account:</p>
         <div style="text-align:center;">
-          <a href="{verification_url}" class="btn">✓ Verify My Email Address</a>
+          <a href="{safe_url}" class="btn">✓ Verify My Email Address</a>
         </div>
         <p style="font-size:0.85rem; color:#94A3B8;">This link expires in <strong>24 hours</strong> and can only be used once.</p>
         <hr class="divider"/>
         <p style="font-size:0.82rem; color:#94A3B8; margin-bottom:6px;">Or copy and paste this link into your browser:</p>
-        <div class="link-fallback">{verification_url}</div>
+        <div class="link-fallback">{safe_url}</div>
     """
     html_body = _base_email_html(subject, "Please verify your email to activate your account.", body_html)
     return subject, text_body, html_body
@@ -111,6 +116,8 @@ If you didn't create an account, you can safely ignore this email.
 
 def _password_reset_email_html(name: str, reset_url: str) -> tuple[str, str, str]:
     """Returns (subject, text_body, html_body) for password reset email."""
+    safe_name = html.escape(str(name))
+    safe_url = html.escape(str(reset_url), quote=True)
     subject = "Reset your password — Too Fresh To Waste"
     text_body = f"""Hi {name},
 
@@ -127,16 +134,16 @@ If you did not request a password reset, please ignore this email — your accou
 
     body_html = f"""
         <h2>Reset Your Password</h2>
-        <p>Hi {name},</p>
+        <p>Hi {safe_name},</p>
         <p>We received a request to reset the password for your Too Fresh To Waste account.</p>
         <div style="text-align:center;">
-          <a href="{reset_url}" class="btn">🔒 Reset My Password</a>
+          <a href="{safe_url}" class="btn">🔒 Reset My Password</a>
         </div>
         <p style="font-size:0.85rem; color:#94A3B8;">This link expires in <strong>2 hours</strong> and can only be used once.</p>
         <hr class="divider"/>
         <p style="font-size:0.82rem; color:#94A3B8; margin-bottom:4px;">If you didn't request a password reset, you can safely ignore this email. Your account remains secure.</p>
         <p style="font-size:0.82rem; color:#94A3B8; margin-bottom:6px;">Or copy and paste this link into your browser:</p>
-        <div class="link-fallback">{reset_url}</div>
+        <div class="link-fallback">{safe_url}</div>
     """
     html_body = _base_email_html(subject, "You requested a password reset for your Too Fresh To Waste account.", body_html)
     return subject, text_body, html_body

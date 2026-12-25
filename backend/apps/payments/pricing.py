@@ -6,7 +6,31 @@ Client amounts are NEVER trusted.
 """
 
 from decimal import Decimal, ROUND_HALF_UP
+from django.conf import settings
 from apps.marketplace.models import FoodListing
+
+
+def calculate_commission(total_amount: Decimal, rate_percent: Decimal | None = None) -> dict:
+    """
+    Calculates platform commission and restaurant payout from an order total.
+    Commission rate defaults to settings.PLATFORM_COMMISSION_PERCENT (default 15%).
+    """
+    if rate_percent is None:
+        rate_percent = Decimal(str(getattr(settings, 'PLATFORM_COMMISSION_PERCENT', Decimal('15'))))
+    rate_percent = Decimal(str(rate_percent)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    total = Decimal(str(total_amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    if rate_percent < Decimal('0') or rate_percent > Decimal('100'):
+        raise PricingValidationError("Invalid platform commission percentage configured.")
+
+    commission_amount = (total * rate_percent / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    restaurant_payout_amount = (total - commission_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    return {
+        'commission_rate': rate_percent,
+        'commission_amount': commission_amount,
+        'restaurant_payout_amount': restaurant_payout_amount,
+        'payout_paise': int(restaurant_payout_amount * 100),
+    }
 
 
 class PricingValidationError(Exception):
@@ -74,6 +98,9 @@ def calculate_and_validate_order_price(listing_id, quantity):
     if amount_paise < 100:
         raise PricingValidationError("Order total must be at least ₹1.00 for online payment.")
 
+    # 9. Platform commission & restaurant payout split
+    split = calculate_commission(total_amount)
+
     return {
         'listing': listing,
         'unit_price': unit_price,
@@ -82,4 +109,5 @@ def calculate_and_validate_order_price(listing_id, quantity):
         'taxes': taxes,
         'total_amount': total_amount,
         'amount_paise': amount_paise,
+        **split,
     }

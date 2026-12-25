@@ -4,7 +4,13 @@
  */
 
 (function () {
-  const BACKEND_URL = window.TFTW_API_URL || 'http://127.0.0.1:8000';
+  function getBackendUrl() {
+    if (window.TFTW_API_URL) return String(window.TFTW_API_URL).replace(/\/+$/, '');
+    const host = window.location.hostname;
+    const isLocal = window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '';
+    return isLocal ? 'http://127.0.0.1:8000' : window.location.origin;
+  }
+  const BACKEND_URL = getBackendUrl();
   const API_ROOT = `${BACKEND_URL}/api`;
 
   const API = {
@@ -57,18 +63,33 @@
       };
     },
 
+    async getPublicStats() {
+      return this.request('/stats/');
+    },
+
     // ─── Listings ─────────────────────────────────────────────────────────────
 
     async getListings(params = {}) {
       const qs = new URLSearchParams();
       if (params.category && params.category !== 'all') qs.set('category', params.category);
+      if (params.dietary_type && params.dietary_type !== 'all') qs.set('dietary_type', params.dietary_type);
+      if (params.is_surprise_box) qs.set('is_surprise_box', 'true');
       if (params.search) qs.set('search', params.search);
       if (params.city) qs.set('city', params.city);
       if (params.max_price) qs.set('max_price', params.max_price);
       if (params.sort) qs.set('sort', params.sort);
+      if (params.lat !== undefined && params.lat !== null && params.lat !== '') qs.set('lat', params.lat);
+      if (params.lng !== undefined && params.lng !== null && params.lng !== '') qs.set('lng', params.lng);
 
       const query = qs.toString() ? `?${qs.toString()}` : '';
       return this.request(`/listings/${query}`);
+    },
+
+    async createSurpriseBox(data) {
+      return this.request('/listings/surprise-box/', {
+        method: 'POST',
+        body: data,
+      });
     },
 
     async getListing(id) {
@@ -127,6 +148,24 @@
       });
     },
 
+    async verifyPickup(bookingId, pickupCode) {
+      return this.request(`/bookings/${bookingId}/verify-pickup/`, {
+        method: 'POST',
+        body: { pickup_code: String(pickupCode || '').trim() },
+      });
+    },
+
+    async getPreferences() {
+      return this.request('/auth/preferences/');
+    },
+
+    async updatePreferences(prefs) {
+      return this.request('/auth/preferences/', {
+        method: 'PATCH',
+        body: prefs,
+      });
+    },
+
     // ─── Restaurants ──────────────────────────────────────────────────────────
 
     async getRestaurants(city, search) {
@@ -180,10 +219,19 @@
       });
     },
 
-    async toggleRestaurantStatus(restaurantId, newStatus) {
+    async getAdminRestaurants(statusFilter) {
+      const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+      return this.request(`/admin/restaurants/${q}`);
+    },
+
+    async getAdminListings() {
+      return this.request('/admin/listings/');
+    },
+
+    async toggleRestaurantStatus(restaurantId, newStatus, extra = {}) {
       return this.request(`/admin/restaurants/${restaurantId}/status/`, {
         method: 'PATCH',
-        body: { status: newStatus },
+        body: { status: newStatus, ...extra },
       });
     },
 

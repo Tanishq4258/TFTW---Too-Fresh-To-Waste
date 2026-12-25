@@ -6,6 +6,7 @@ Reads all secrets from environment variables (.env file via python-dotenv).
 import os
 from pathlib import Path
 from datetime import timedelta
+from urllib.parse import urlparse, unquote
 from dotenv import load_dotenv
 
 # Load .env from the backend directory
@@ -14,8 +15,19 @@ load_dotenv(BASE_DIR / '.env')
 
 # ─── Security ──────────────────────────────────────────────────────────────────
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
-DEBUG = os.getenv('DJANGO_DEBUG', 'True') == 'True'
-ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+DEBUG = os.getenv('DJANGO_DEBUG', 'False').strip().lower() in ('true', '1', 'yes')
+
+# Never allow wildcard '*' when DEBUG is False
+_raw_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1' if DEBUG else '')
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in _raw_hosts.split(',')
+    if host.strip() and (DEBUG or host.strip() != '*')
+]
+
+# Site / Frontend domain settings (never hardcoded)
+SITE_DOMAIN = os.getenv('SITE_DOMAIN', '').strip()
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://127.0.0.1:5500' if DEBUG else '').strip().rstrip('/')
 
 # ─── Application definition ───────────────────────────────────────────────────
 INSTALLED_APPS = [
@@ -80,7 +92,41 @@ CHANNEL_LAYERS = {
 
 
 # ─── Database ─────────────────────────────────────────────────────────────────
-if os.getenv('DB_NAME') and os.getenv('DB_USER') and os.getenv('DB_PASSWORD'):
+# Priority:
+#   1. DATABASE_URL (used by Render, Railway, Heroku, etc.)
+#   2. Individual DB_NAME / DB_USER / DB_PASSWORD vars (Docker / custom Postgres)
+#   3. Local SQLite fallback (development only)
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+
+if DATABASE_URL:
+    _parsed_db = urlparse(DATABASE_URL)
+    if _parsed_db.scheme in ('postgres', 'postgresql', 'pgsql'):
+        _db_config = {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': unquote(_parsed_db.path.lstrip('/')),
+            'USER': unquote(_parsed_db.username or ''),
+            'PASSWORD': unquote(_parsed_db.password or ''),
+            'HOST': _parsed_db.hostname or 'localhost',
+            'PORT': str(_parsed_db.port or 5432),
+            'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        }
+        # Support sslmode query param (e.g. ?sslmode=require)
+        if _parsed_db.query:
+            from urllib.parse import parse_qs
+            _qs = parse_qs(_parsed_db.query)
+            if 'sslmode' in _qs and _qs['sslmode']:
+                _db_config['OPTIONS'] = {'sslmode': _qs['sslmode'][0]}
+        DATABASES = {'default': _db_config}
+    elif _parsed_db.scheme == 'sqlite':
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.sqlite3',
+                'NAME': unquote(_parsed_db.path) or (BASE_DIR / 'db.sqlite3'),
+            }
+        }
+    else:
+        raise ValueError(f"Unsupported DATABASE_URL scheme: {_parsed_db.scheme}")
+elif os.getenv('DB_NAME') and os.getenv('DB_USER') and os.getenv('DB_PASSWORD'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -172,24 +218,34 @@ SIMPLE_JWT = {
     'USER_ID_CLAIM': 'user_id',
 }
 
-# ─── CORS ─────────────────────────────────────────────────────────────────────
-# Allow local static HTML files and local dev servers
-default_cors_origins = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:5500',
-    'http://127.0.0.1:5500',
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
-env_cors = os.getenv('CORS_ALLOWED_ORIGINS')
-if env_cors:
-    default_cors_origins.extend([origin.strip() for origin in env_cors.split(',') if origin.strip()])
+# ─── CORS & CSRF ──────────────────────────────────────────────────────────────
+_cors_origins = []
+if DEBUG:
+    _cors_origins.extend([
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+        'http://localhost:5500',
+        'http://127.0.0.1:5500',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+    ])
 
-CORS_ALLOWED_ORIGINS = default_cors_origins
-# For dev: allow all origins if DEBUG=True
+env_cors = os.getenv('CORS_ALLOWED_ORIGINS', '')
+if env_cors:
+    for origin in env_cors.split(','):
+        cleaned = origin.strip().rstrip('/')
+        if cleaned and cleaned not in _cors_origins:
+            _cors_origins.append(cleaned)
+
+if FRONTEND_URL and FRONTEND_URL not in _cors_origins:
+    _cors_origins.append(FRONTEND_URL)
+
+CORS_ALLOWED_ORIGINS = _cors_origins
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOW_CREDENTIALS = True
+
+_csrf_env = os.getenv('CSRF_TRUSTED_ORIGINS', '')
+CSRF_TRUSTED_ORIGINS = [o.strip().rstrip('/') for o in _csrf_env.split(',') if o.strip()]
 
 # ─── Email Configuration ──────────────────────────────────────────────────────
 # EMAIL_PROVIDER, EMAIL_API_KEY, EMAIL_FROM are read by apps/accounts/email_service.py
@@ -200,7 +256,7 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.getenv('EMAIL_FROM', 'noreply@toofreshtowaste.in')
+DEFAULT_FROM_EMAIL = os.getenv('EMAIL_FROM', f'noreply@{SITE_DOMAIN}' if SITE_DOMAIN else 'noreply@example.com')
 
 # ─── Security headers (production) ────────────────────────────────────────────
 if not DEBUG:
@@ -213,8 +269,18 @@ if not DEBUG:
 
 # ─── Razorpay Configuration ───────────────────────────────────────────────────
 # Keys read from environment variables; never hardcoded
+from decimal import Decimal
 RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.getenv('RAZORPAY_WEBHOOK_SECRET', '')
 RAZORPAY_CURRENCY = 'INR'
+RAZORPAY_MOCK_MODE = os.getenv('RAZORPAY_MOCK_MODE', 'False').strip().lower() in ('true', '1', 'yes')
+RAZORPAY_ROUTE_ENABLED = os.getenv('RAZORPAY_ROUTE_ENABLED', 'False').strip().lower() in ('true', '1', 'yes')
+
+# Platform commission percentage per order (default 15%)
+PLATFORM_COMMISSION_PERCENT = Decimal(os.getenv('PLATFORM_COMMISSION_PERCENT', '15'))
+
+# ─── WhatsApp Alerts (Mock Sender Only) ───────────────────────────────────────
+WHATSAPP_PROVIDER = os.getenv('WHATSAPP_PROVIDER', 'mock').strip().lower()
+WHATSAPP_API_KEY = os.getenv('WHATSAPP_API_KEY', '')
 

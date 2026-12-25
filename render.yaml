@@ -10,7 +10,7 @@ services:
   - type: web
     name: tftw-backend
     env: python
-    buildCommand: "cd backend && pip install -r requirements.txt && python manage.py migrate && python manage.py seed_tftw_data"
+    buildCommand: "cd backend && pip install -r requirements.txt && python manage.py migrate"
     startCommand: "cd backend && daphne -b 0.0.0.0 -p $PORT tftw_project.asgi:application"
     plan: free
     envVars:
@@ -19,13 +19,27 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_ALLOWED_HOSTS
-        value: "*"
+        sync: false
+      - key: SITE_DOMAIN
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: tftw-database
           property: connectionString
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://toofreshtowaste.com"
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_MOCK_MODE
+        value: "False"
+      - key: PLATFORM_COMMISSION_PERCENT
+        value: "15"
 
   # ─── Static Frontend Site ────────────────────────────────────────────────────
   - type: static

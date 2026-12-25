@@ -28,10 +28,23 @@ class RestaurantSerializer(serializers.ModelSerializer):
             'latitude',
             'longitude',
             'status',
+            'fssai_number',
+            'fssai_verified',
+            'fssai_verified_at',
+            'razorpay_account_id',
             'created_at',
             'updated_at',
         )
-        read_only_fields = ('id', 'owner', 'created_at', 'updated_at')
+        read_only_fields = (
+            'id', 'owner', 'status', 'fssai_verified', 'fssai_verified_at',
+            'created_at', 'updated_at',
+        )
+
+    def validate_fssai_number(self, value):
+        val = (value or '').strip()
+        if val and not (val.isdigit() and len(val) == 14):
+            raise serializers.ValidationError('FSSAI number must be exactly 14 digits.')
+        return val
 
 
 class FoodListingSerializer(serializers.ModelSerializer):
@@ -39,8 +52,11 @@ class FoodListingSerializer(serializers.ModelSerializer):
     restaurant_city = serializers.ReadOnlyField(source='restaurant.city')
     restaurant_address = serializers.ReadOnlyField(source='restaurant.address')
     restaurant_phone = serializers.ReadOnlyField(source='restaurant.phone')
+    restaurant_latitude = serializers.ReadOnlyField(source='restaurant.latitude')
+    restaurant_longitude = serializers.ReadOnlyField(source='restaurant.longitude')
     discount_percent = serializers.ReadOnlyField()
     is_available = serializers.ReadOnlyField()
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = FoodListing
@@ -51,9 +67,15 @@ class FoodListingSerializer(serializers.ModelSerializer):
             'restaurant_city',
             'restaurant_address',
             'restaurant_phone',
+            'restaurant_latitude',
+            'restaurant_longitude',
+            'distance_km',
             'name',
             'description',
             'category',
+            'dietary_type',
+            'allergens',
+            'is_surprise_box',
             'image',
             'original_price',
             'discounted_price',
@@ -69,6 +91,11 @@ class FoodListingSerializer(serializers.ModelSerializer):
             'updated_at',
         )
         read_only_fields = ('id', 'restaurant', 'created_at', 'updated_at')
+
+    def get_distance_km(self, obj):
+        distances = self.context.get('distances') or {}
+        val = distances.get(obj.id)
+        return round(val, 2) if val is not None else None
 
     def validate(self, attrs):
         orig = attrs.get('original_price', getattr(self.instance, 'original_price', None))
@@ -115,6 +142,9 @@ class BookingSerializer(serializers.ModelSerializer):
             'quantity',
             'unit_price',
             'total_amount',
+            'commission_rate',
+            'commission_amount',
+            'restaurant_payout_amount',
             'status',
             'payment_status',
             'payment_method',
@@ -141,6 +171,9 @@ class BookingSerializer(serializers.ModelSerializer):
             'listing',
             'unit_price',
             'total_amount',
+            'commission_rate',
+            'commission_amount',
+            'restaurant_payout_amount',
             'razorpay_order_id',
             'razorpay_payment_id',
             'payment_timestamp',
@@ -157,6 +190,28 @@ class BookingSerializer(serializers.ModelSerializer):
 
 
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Never expose pickup_code or customer contact details to restaurant owners in serializers
+        # unless explicitly marked as customer/admin role via context.
+        role = self.context.get('role')
+        if role is None:
+            request = self.context.get('request')
+            user = getattr(request, 'user', None) if request else None
+            if user and user.is_authenticated:
+                if getattr(user, 'account_type', '') == 'admin' or user.is_staff or user.is_superuser:
+                    role = 'admin'
+                elif instance.customer_id == user.id:
+                    role = 'customer'
+                elif instance.restaurant.owner_id == user.id:
+                    role = 'restaurant'
+
+        if role == 'restaurant':
+            data.pop('pickup_code', None)
+            data.pop('customer_email', None)
+        return data
+
+
 class CreateBookingSerializer(serializers.Serializer):
     """
     Validates and executes an atomic booking creation.
@@ -165,10 +220,17 @@ class CreateBookingSerializer(serializers.Serializer):
     listing_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1, default=1)
     payment_method = serializers.ChoiceField(
-        choices=['UPI', 'CARD', 'CASH_ON_PICKUP'],
-        default='UPI',
+        choices=['CASH_ON_PICKUP', 'UPI', 'CARD'],
+        default='CASH_ON_PICKUP',
     )
     notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+    def validate_payment_method(self, value):
+        if value != 'CASH_ON_PICKUP':
+            raise serializers.ValidationError(
+                'Online payments must go through /api/payments/create-order/ and Razorpay verification.'
+            )
+        return value
 
     def validate_listing_id(self, value):
         try:
@@ -188,9 +250,9 @@ class CreateBookingSerializer(serializers.Serializer):
 
         with transaction.atomic():
             # Lock the listing row to prevent simultaneous overselling
-            listing = FoodListing.objects.select_for_update().get(pk=listing_id)
+            listing = FoodListing.objects.select_for_update().select_related('restaurant').get(pk=listing_id)
 
-            if listing.status != 'active':
+            if listing.status != 'active' or listing.restaurant.status != 'active':
                 raise serializers.ValidationError({"error": "Listing is no longer active."})
 
             if listing.quantity_available < requested_qty:
@@ -198,9 +260,11 @@ class CreateBookingSerializer(serializers.Serializer):
                     "error": f"Only {listing.quantity_available} item(s) remaining. Cannot book {requested_qty}."
                 })
 
-            # Calculate server-side total
+            # Calculate server-side total and platform commission (default 15%)
+            from apps.payments.pricing import calculate_commission
             unit_price = listing.discounted_price
             total_amount = unit_price * requested_qty
+            split = calculate_commission(total_amount)
 
             # Decrement inventory atomically
             listing.quantity_available -= requested_qty
@@ -208,10 +272,11 @@ class CreateBookingSerializer(serializers.Serializer):
                 listing.status = 'sold_out'
             listing.save(update_fields=['quantity_available', 'status', 'updated_at'])
 
-            # 4-digit verification code
-            import random
-            pickup_code = f"{random.randint(1000, 9999)}"
+            # Cryptographically secure 4-digit verification code
+            import secrets
+            pickup_code = f"{secrets.randbelow(9000) + 1000}"
 
+            # Cash orders ALWAYS stay unpaid (PAYMENT_PENDING) until pickup code is verified
             booking = Booking.objects.create(
                 customer=user,
                 restaurant=listing.restaurant,
@@ -219,9 +284,12 @@ class CreateBookingSerializer(serializers.Serializer):
                 quantity=requested_qty,
                 unit_price=unit_price,
                 total_amount=total_amount,
+                commission_rate=split['commission_rate'],
+                commission_amount=split['commission_amount'],
+                restaurant_payout_amount=split['restaurant_payout_amount'],
                 status='CONFIRMED',
-                payment_status='PAYMENT_SUCCESS',
-                payment_method=payment_method,
+                payment_status='PAYMENT_PENDING',
+                payment_method='CASH_ON_PICKUP',
                 pickup_start=listing.pickup_start,
                 pickup_end=listing.pickup_end,
                 pickup_code=pickup_code,

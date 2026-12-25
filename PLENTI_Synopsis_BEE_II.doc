@@ -1,0 +1,576 @@
+<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+<!--[if gte mso 9]>
+<xml>
+<w:WordDocument>
+<w:View>Print</w:View>
+<w:Zoom>100</w:Zoom>
+<w:DoNotOptimizeForBrowser/>
+</w:WordDocument>
+</xml>
+<![endif]-->
+<style>
+@page Section1 {size:595.3pt 841.9pt; margin:1.0in 1.0in 1.0in 1.0in; mso-header-margin:.5in; mso-footer-margin:.5in; mso-paper-source:0;}
+div.Section1 {page:Section1;}
+body { font-family: 'Times New Roman', serif; font-size: 12pt; line-height: 1.5; }
+table { border-collapse: collapse; width: 100%; margin: 15px 0; }
+table, th, td { border: 1px solid black; }
+th, td { padding: 6px 10px; font-size: 11pt; }
+th { background-color: #F2F2F2; font-weight: bold; }
+.page-break { page-break-before: always; mso-break-type: section-break; }
+</style>
+</head>
+<body>
+<div class="Section1">
+
+
+  <!-- ==================== PAGE 1: TITLE PAGE ==================== -->
+  <div class="title-page">
+    <p class="p-lead">A</p>
+    <p class="p-synopsis">Synopsis</p>
+    <p class="p-on">on</p>
+    
+    <p class="p-project">
+      PLENTI: Hyperlocal Surplus Food Rescue and Marketplace Platform for Sustainable Waste Reduction
+    </p>
+
+    <p class="p-submitted">Submitted to</p>
+    <p class="p-univ">Chitkara University, Punjab</p>
+
+    <p style="font-size:12pt; margin-bottom:10px;">by</p>
+
+    <div class="team-box">
+      <strong>Abhinav Verma</strong> &nbsp;—&nbsp; Roll No: 2410990010<br>
+      <strong>Lakshya Bakshi</strong> &nbsp;—&nbsp; Roll No: 2410990522<br>
+      <strong>Tanishq Chhabra</strong> &nbsp;—&nbsp; Roll No: 2410990563<br>
+      <strong>Ruhani Sachdeva</strong> &nbsp;—&nbsp; Roll No: 2410990701
+    </div>
+
+    <div style="margin: 35px 0;">
+      <div style="font-size:16pt; font-weight:bold; letter-spacing:1px; color:#c00;">CHITKARA UNIVERSITY</div>
+      <div style="font-size:10pt; color:#444;">PUNJAB</div>
+    </div>
+
+    <div class="guide-box">
+      Under the supervision of<br>
+      <strong>Gaurav Pimplekar</strong><br>
+      Project Guide, Department of Computer Science and Engineering<br>
+      Chitkara University, Punjab
+    </div>
+  </div>
+
+  <!-- ==================== PAGE 2: INTRODUCTION, ABSTRACT, KEYWORDS ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 2</div>
+    
+    <h3 class="section-title">Introduction</h3>
+    <p>
+      PLENTI is proposed as a specialized, hyperlocal food-rescue marketplace designed for the Indian hospitality and retail ecosystem, connecting restaurants, cafés, bakeries, and grocery merchants with consumers seeking quality food at discounted prices. In urban food markets, substantial quantities of perfectly edible, fresh culinary preparations and baked goods go unsold at the end of daily service cycles. Traditional channels lack dynamic clearing mechanisms, forcing commercial kitchens to discard surplus stock while consumers face high food expenses.
+    </p>
+    <p>
+      The proposed platform unites these stakeholders into a centralized, transparent web application. Food businesses can dynamically list surplus batches with specified discount rates, quantities, and strict pickup windows. Customers discover nearby rescue bundles through intuitive categorization, reserve items via real-time inventory deduction, execute secure digital payments, and collect orders at the merchant counter using verified pickup credentials.
+    </p>
+    <ul>
+      <li><strong>Project scope.</strong> The proposed workflow covers role-based user authentication, merchant storefront management, perishable food lot listing, atomic inventory deduction, digital payment settlement via Razorpay, real-time alert notifications, and order fulfillment verification.</li>
+      <li><strong>Marketplace-linked collaboration.</strong> Each surplus offering is linked directly to a verified merchant profile, specifying original retail pricing, discounted rescue pricing, available unit quantities, collection hours, and pickup instructions.</li>
+      <li><strong>Transaction-aware workflow.</strong> Customers reserve surplus food with atomic stock locking to prevent overselling. Payments transition through formal states (ORDER_CREATED &rarr; PAID &rarr; COMPLETED), with cryptographic signature verification and webhook idempotency.</li>
+      <li><strong>Socio-economic & sustainability purpose.</strong> PLENTI addresses UN Sustainable Development Goal 12.3 (halving food waste) by turning potential commercial kitchen waste into affordable meals, recovering sunk ingredient costs for local food businesses.</li>
+    </ul>
+
+    <h3 class="section-title">Abstract</h3>
+    <p>
+      PLENTI is a web-based marketplace application that brings surplus food discovery, real-time inventory reservation, digital payment processing, and scheduled customer pickup into a unified digital ecosystem. Food businesses (cafés, bakeries, quick-service restaurants, and sweet shops) can monetize unsold, fresh food by publishing time-sensitive surplus listings at discounted rates. Customers browse geo-located offerings, secure orders using atomic stock deduction, complete payments through an integrated checkout flow, and pick up their packages during designated collection windows.
+    </p>
+    <p>
+      The planned architecture is structured around a responsive web frontend communicating with a Python and Django REST Framework backend, supported by a PostgreSQL relational database for transactional integrity. Identity management incorporates JWT token-based authentication, Google Sign-In (OAuth 2.0), and cryptographic single-use email verification. Financial settlements utilize Razorpay test-mode integration with server-side HMAC-SHA256 signature validation and idempotent webhook processing. Django Channels and WebSockets deliver real-time listing and order lifecycle updates. At the Evaluation 1 stage, the work consists of requirements analysis, database schema design, system architecture, API specifications, and interface mockups. Implementation, end-to-end integration, and load testing represent planned milestones.
+    </p>
+
+    <h3 class="section-title">Keywords</h3>
+    <ul>
+      <li>Food rescue</li>
+      <li>Surplus food</li>
+      <li>Food waste reduction</li>
+      <li>Marketplace</li>
+      <li>Django REST Framework</li>
+      <li>PostgreSQL</li>
+      <li>JWT authentication</li>
+      <li>Role-based access control</li>
+      <li>Razorpay</li>
+      <li>WebSockets</li>
+    </ul>
+
+    <h3 class="section-title">Background</h3>
+    <p>
+      Commercial food establishments frequently face demand volatility resulting in daily surplus production. Bakeries, buffet restaurants, and cafés must prepare daily batches that cannot be carried over to subsequent days due to freshness standards, yet remain wholesome and safe for consumption at closing hours. In the absence of an agile redistribution channel, this unsold food is discarded, imposing financial losses on businesses and compounding urban municipal waste burdens. Simultaneously, price-conscious consumers lack access to a centralized platform that aggregates time-sensitive food discounts nearby.
+    </p>
+    <p>
+      Existing delivery aggregators prioritize full-price on-demand orders with high merchant commissions and delivery logistics overheads, making them unsuitable for clearing low-margin surplus inventory with short shelf lives. A sustainable solution requires a store-pickup marketplace where merchants control discount windows and consumers retrieve orders directly, eliminating delivery fleet costs and packaging delays.
+    </p>
+  </div>
+
+  <!-- ==================== PAGE 3: BACKGROUND (CONTD) ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 3</div>
+
+    <p>
+      Connecting customers, food businesses, and administrators requires strict relational consistency and role separation:
+    </p>
+    <ul>
+      <li><strong>For customers.</strong> A streamlined discovery interface to browse food by category (bakery, meals, desserts, snacks), view discount percentages, place bookings, pay digitally, and receive immediate pickup tokens.</li>
+      <li><strong>For food businesses.</strong> An operational dashboard to publish surplus items in under 60 seconds, monitor inventory counters, receive instant order notifications, and verify customer pickup codes at the counter.</li>
+      <li><strong>For platform administrators.</strong> Governance tools to review and approve merchant registrations, monitor platform gross merchandise value (GMV), track total kilograms of food rescued, and resolve order disputes.</li>
+    </ul>
+    <p>
+      The proposed workflow initiates when a merchant registers their business profile and receives administrative approval. During late afternoon or closing service hours, the merchant lists surplus items (e.g., "Assorted Viennoiserie Box", original ₹400, discounted to ₹149). Customers discover the listing, initiate a reservation, and complete checkout. The backend enforces atomic inventory locks using database transactions to prevent race conditions during concurrent bookings. Upon pickup, the customer presents a 4-digit code (<code>pickup_code</code>) at the counter, completing the food rescue cycle.
+    </p>
+    <p>
+      The design strictly adheres to operational boundaries. PLENTI operates as a specialized surplus marketplace rather than an on-demand logistics courier. The platform relies on customer self-pickup within merchant-defined collection hours. Likewise, external services such as Razorpay test mode and Google Identity provide reliable infrastructure while preserving core transactional logic on the backend.
+    </p>
+    <p>
+      At the Evaluation 1 stage, the submitted documentation articulates problem analysis, functional requirements, relational schema modeling, system architecture, and interface designs. Future work focuses on implementing atomic concurrency controls, live payment callbacks, WebSockets event dispatch, and rigorous boundary condition testing.
+    </p>
+    <p>
+      A dependable marketplace architecture requires strict separation of concerns. The web frontend provides responsive customer and merchant views. The Django REST backend executes permission validation, business rules, and transaction boundaries. PostgreSQL maintains persistent, referentially intact records across accounts, food listings, bookings, and payments. Asynchronous services (WebSockets) distribute live notifications to connected clients.
+    </p>
+    <p>
+      This background guides the academic evaluation criteria. Faculty evaluators can examine whether multi-role accounts function correctly, food listings can be published with discount parameters, inventory deductions remain atomic under concurrent booking tests, and payment states synchronize accurately with verification signatures.
+    </p>
+  </div>
+
+  <!-- ==================== PAGE 4: ANNEXURE I ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 4</div>
+
+    <h2 class="title-sub center">ANNEXURE I (FOR PROJECT PROPOSAL FOR BEE)</h2>
+
+    <h3 class="section-title">1. Project Statement</h3>
+    <p>
+      PLENTI is a web-based hyperlocal marketplace platform engineered to reduce commercial food waste by enabling food businesses to monetize edible surplus food through discounted, scheduled-pickup customer bookings. The platform establishes a bidirectional client-server system featuring role-segregated portals for consumers, food merchants, and platform administrators. Core capabilities include dynamic surplus catalog management, real-time inventory tracking with concurrency controls, secure payment gateway settlement via Razorpay, cryptographic token-based authentication, and WebSocket-driven order lifecycle alerts.
+    </p>
+    <p>
+      The project addresses critical inefficiencies in food supply chains where high-quality perishable inventory is prematurely discarded due to a lack of immediate consumer discovery. By replacing ad-hoc food disposal with an automated digital marketplace, PLENTI empowers merchants to recover inventory costs while providing budget-friendly dining options to local communities.
+    </p>
+
+    <h3 class="section-title">2. Approximate Duration in Hours to Complete the Project</h3>
+    <p>
+      The total project duration represents the combined collaborative effort of all four team members across the semester cycle:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 35%;">Required proposal detail</th>
+          <th>Value to complete</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Approximate duration</strong></td>
+          <td><strong>480 total team-hours</strong> (120 hours per member across 15 weeks)</td>
+        </tr>
+        <tr>
+          <td><strong>Basis of estimate</strong></td>
+          <td>Requirements analysis & database design (80 hrs), Backend REST API & JWT authentication (120 hrs), Frontend portal development & UI/UX (110 hrs), Razorpay payment & Channels integration (70 hrs), Concurrency & system testing (60 hrs), Documentation & evaluation defense (40 hrs).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 class="section-title">3. Proposed Project In-Charge</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 35%;">Field</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Proposed Project In-Charge</strong></td>
+          <td><strong>Gaurav Pimplekar</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Designation / Department</strong></td>
+          <td>Project Guide, Department of Computer Science and Engineering</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 class="section-title">4. Team Members along with Roll Numbers</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 8%;">No.</th>
+          <th style="width: 28%;">Team member name</th>
+          <th style="width: 22%;">Roll number</th>
+          <th>Confirmed responsibility</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="center">1</td>
+          <td><strong>Abhinav Verma</strong></td>
+          <td>2410990010</td>
+          <td>Backend API Development, Business Logic & Database Design (Django, PostgreSQL)</td>
+        </tr>
+        <tr>
+          <td class="center">2</td>
+          <td><strong>Lakshya Bakshi</strong></td>
+          <td>2410990522</td>
+          <td>Authentication, Security, JWT Tokens, Google OAuth & Role Permissions</td>
+        </tr>
+        <tr>
+          <td class="center">3</td>
+          <td><strong>Tanishq Chhabra</strong></td>
+          <td>2410990563</td>
+          <td>Frontend Architecture, UI/UX Dashboards & Client-Side API Integration</td>
+        </tr>
+        <tr>
+          <td class="center">4</td>
+          <td><strong>Ruhani Sachdeva</strong></td>
+          <td>2410990701</td>
+          <td>Razorpay Payment Integration, WebSockets, System Testing & Documentation</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 5: CHECK POINTS ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 5</div>
+
+    <h3 class="section-title">5. Check Points</h3>
+    
+    <p><strong>a. Does the project statement result in a product? If yes, what type of product?</strong></p>
+    <p>
+      <strong>Yes.</strong> The proposed outcome is a fully functional, responsive web-based marketplace application. Food businesses use dedicated web dashboards to publish and manage surplus food lots, customers use a discovery interface to book and purchase discounted food bundles, and administrators oversee merchant onboarding and compliance. It is a full-stack software product accessible through standard web browsers across mobile and desktop environments.
+    </p>
+
+    <p><strong>b. Can a prototype be made, and what can teachers evaluate?</strong></p>
+    <p>
+      <strong>Yes.</strong> A working prototype is scheduled across sequential evaluation milestones. Teachers can evaluate the following operational flows:
+    </p>
+    <ul>
+      <li><strong>Authentication and onboarding.</strong> Multi-role registration (Customer vs. Restaurant), email verification token dispatch, and Google OAuth 2.0 SSO.</li>
+      <li><strong>Merchant catalog & inventory management.</strong> Food partners creating surplus items with original prices, rescue prices, quantity limits, and evening pickup windows.</li>
+      <li><strong>Customer marketplace discovery & atomic booking.</strong> Location/category filtering, dynamic discount badges, and atomic database deductions preventing stock over-allocation.</li>
+      <li><strong>Payment transaction lifecycle.</strong> Seamless checkout with Razorpay test mode, HMAC SHA-256 signature verification, and transaction status audit logs.</li>
+      <li><strong>Real-time updates & order redemption.</strong> WebSocket dispatch of order updates and pickup code verification (<code>pickup_code</code>) at merchant storefronts.</li>
+    </ul>
+
+    <p><strong>c. Does the project use multiple concepts to achieve the outcome?</strong></p>
+    <p>
+      <strong>Yes.</strong> PLENTI integrates core computer science concepts into an enterprise client-server application:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 32%;">Concept area</th>
+          <th>How it contributes to PLENTI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Frontend development</strong></td>
+          <td>HTML5, CSS3, JavaScript (ES6+), responsive layout grids, dynamic DOM updates, asynchronous Fetch API client calls, and CSS custom variables for visual state management.</td>
+        </tr>
+        <tr>
+          <td><strong>Backend & REST APIs</strong></td>
+          <td>Python 3 with Django and Django REST Framework (DRF) structuring modular apps (<code>accounts</code>, <code>marketplace</code>, <code>payments</code>), serializers, viewsets, and URL routing.</td>
+        </tr>
+        <tr>
+          <td><strong>Database & Relational Modeling</strong></td>
+          <td>PostgreSQL relational database schema with ACID guarantees, foreign-key relationships (<code>ON DELETE PROTECT</code> for orders), unique constraints, and database indexing.</td>
+        </tr>
+        <tr>
+          <td><strong>Authentication & Authorization</strong></td>
+          <td>AbstractBaseUser model, PBKDF2 password hashing, JWT access/refresh token rotation, role-based permission classes (<code>IsCustomer</code>, <code>IsRestaurant</code>, <code>IsAdmin</code>), and email verification tokens.</td>
+        </tr>
+        <tr>
+          <td><strong>Concurrency & Transaction Control</strong></td>
+          <td>Django <code>select_for_update()</code> atomic database transactions ensuring inventory is decremented safely during simultaneous booking attempts.</td>
+        </tr>
+        <tr>
+          <td><strong>Payment Gateway Integration</strong></td>
+          <td>Razorpay REST API integration, client-side Checkout modal, server-side HMAC-SHA256 signature verification, and idempotent webhook handlers.</td>
+        </tr>
+        <tr>
+          <td><strong>Real-Time Web Communication</strong></td>
+          <td>Django Channels with ASGI and WebSockets for real-time order status transitions and instant merchant alert dispatch.</td>
+        </tr>
+        <tr>
+          <td><strong>Testing & Quality Assurance</strong></td>
+          <td>Automated unit tests, API endpoint verification with Postman, concurrent booking simulation scripts, and comprehensive test case logging.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>d. Does it have enough work for the team members?</strong></p>
+    <p>
+      <strong>Yes.</strong> The documented scope includes interface development, API and backend logic, database modelling, access control, integrations, testing and project documentation. These work areas provide substantial parallel and integrated tasks for a four-member team. Work is formally apportioned across Core Backend & Database (Abhinav), Security & Auth (Lakshya), Frontend Dashboards & UX (Tanishq), and Payments & Real-Time Events (Ruhani).
+    </p>
+  </div>
+
+  <!-- ==================== PAGE 6: TECHNICAL NODES & TECH STACK ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 6</div>
+
+    <h3 class="section-title">6. Technical Nodes</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 30%;">Subject / Area / Topic</th>
+          <th>Technical nodes and their role</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Web Interface</strong></td>
+          <td>Responsive web client built with HTML5, CSS3, JavaScript (ES6+), and CSS Grid/Flexbox for customer storefront and management dashboards.</td>
+        </tr>
+        <tr>
+          <td><strong>Backend Services</strong></td>
+          <td>Python 3.13, Django 6.1, and Django REST Framework providing versioned REST endpoints, request validation, and business rule enforcement.</td>
+        </tr>
+        <tr>
+          <td><strong>Data Management</strong></td>
+          <td>PostgreSQL database with strict relational schemas, foreign keys, constraints, and migrations across <code>users</code>, <code>restaurants</code>, <code>food_listings</code>, <code>bookings</code>, and <code>payments</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Authentication & Security</strong></td>
+          <td>Django PBKDF2 password hashing, JWT token rotation, Google OAuth 2.0 client verification, cryptographic email verification tokens, and CORS security.</td>
+        </tr>
+        <tr>
+          <td><strong>Atomic Inventory Workflow</strong></td>
+          <td>Concurrency control via database row-level locking (<code>select_for_update()</code>) ensuring quantity deduction occurs atomically without overselling.</td>
+        </tr>
+        <tr>
+          <td><strong>Payment Gateway Processing</strong></td>
+          <td>Razorpay test-mode API, client SDK modal, HMAC-SHA256 order signature verification, and webhook event deduplication.</td>
+        </tr>
+        <tr>
+          <td><strong>Asynchronous & Real-Time Alerts</strong></td>
+          <td>Django Channels, ASGI protocol server, and WebSockets for live order and listing status updates.</td>
+        </tr>
+        <tr>
+          <td><strong>Testing & Delivery</strong></td>
+          <td>Python <code>unittest</code>/<code>pytest</code>, Postman API collections, Git/GitHub version control, and modular environment configuration via <code>.env</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 class="section-title">6.1 Expected Outcomes of the Project</h3>
+    <ul>
+      <li><strong>Centralized Surplus Marketplace:</strong> An operational web platform where local food businesses clear surplus inventory and consumers discover affordable, fresh meals.</li>
+      <li><strong>Accurate Inventory Protection:</strong> Zero-overselling guarantee through database-level transaction locking during concurrent order attempts.</li>
+      <li><strong>Secure Digital Settlements:</strong> Reliable payment processing with full transaction audit logs, server-side signature validation, and failure/refund handling.</li>
+      <li><strong>Role-Segregated Control:</strong> Independent interfaces tailored to customer exploration, restaurant fulfillment, and administrative oversight.</li>
+      <li><strong>Measurable Environmental Impact:</strong> Platform metrics logging total food volume saved and financial value recovered from waste.</li>
+    </ul>
+
+    <h3 class="section-title">6.2 Technology Stack</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 22%;">Layer</th>
+          <th style="width: 32%;">Technology</th>
+          <th>Reason for Choice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Frontend</strong></td>
+          <td>HTML5, CSS3, JavaScript (ES6+)</td>
+          <td>Delivers lightweight, highly responsive, dependency-free web views with native browser performance and simple maintenance.</td>
+        </tr>
+        <tr>
+          <td><strong>Backend Framework</strong></td>
+          <td>Python 3, Django REST Framework</td>
+          <td>Provides enterprise-grade REST API scaffolding, built-in security protections (CSRF, SQLi, XSS), and rapid development velocity.</td>
+        </tr>
+        <tr>
+          <td><strong>Database</strong></td>
+          <td>PostgreSQL</td>
+          <td>Industrial-strength relational database offering ACID compliance, foreign key integrity, row-level locking, and high transactional stability.</td>
+        </tr>
+        <tr>
+          <td><strong>Authentication</strong></td>
+          <td>JWT & Google OAuth 2.0</td>
+          <td>Enables stateless, secure session authorization across API endpoints with convenient single sign-on for mobile and web users.</td>
+        </tr>
+        <tr>
+          <td><strong>Payment Gateway</strong></td>
+          <td>Razorpay (Test Mode)</td>
+          <td>Leading payment infrastructure in India supporting seamless UPI, debit/credit cards, and automated webhook event delivery.</td>
+        </tr>
+        <tr>
+          <td><strong>Real-Time Layer</strong></td>
+          <td>Django Channels (WebSockets)</td>
+          <td>Upgrades Django to handle asynchronous, bidirectional WebSocket connections for instant order status alerts without polling.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 7: PREREQUISITES, MATERIALS, COSTS ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 7</div>
+
+    <h3 class="section-title">7. Prerequisites in Terms of Knowledge, Concepts and Material</h3>
+    <p>
+      The engineering team requires foundational proficiency across the following technical competencies:
+    </p>
+    <ul>
+      <li><strong>Web Foundations:</strong> Semantic HTML5, CSS3 styling (Flexbox/Grid), JavaScript DOM manipulation, and asynchronous programming (<code>Promises</code>, <code>async/await</code>).</li>
+      <li><strong>REST API Engineering:</strong> Principles of RESTful architecture, HTTP status codes, request serialization, and JSON payload handling with Django REST Framework.</li>
+      <li><strong>Relational Databases & SQL:</strong> Schema design, foreign-key relationships, indexation, ACID transaction properties, and row-level locking mechanisms.</li>
+      <li><strong>Web Security:</strong> Secret key management, PBKDF2 cryptographic hashing, JWT token signing/verification, and cross-origin resource sharing (CORS).</li>
+      <li><strong>Payment Processing Concepts:</strong> Webhook lifecycle, idempotency keys, payment signatures, and asynchronous settlement verification.</li>
+      <li><strong>Version Control & Collaboration:</strong> Git branching strategies, pull requests, issue tracking, and code reviews on GitHub.</li>
+    </ul>
+
+    <h3 class="section-title">8. Material That May Be Required and Where It Might Be Available</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28%;">Material / service</th>
+          <th style="width: 38%;">Purpose in the project</th>
+          <th>Availability / confirmation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Development Workstations</strong></td>
+          <td>Coding, local server execution, database hosting, and browser testing.</td>
+          <td>Student personal laptops running Windows/Linux/macOS; available.</td>
+        </tr>
+        <tr>
+          <td><strong>Internet Connectivity</strong></td>
+          <td>Dependency installation, API testing, Google OAuth, and Razorpay sandbox calls.</td>
+          <td>University campus Wi-Fi and high-speed personal broadband; available.</td>
+        </tr>
+        <tr>
+          <td><strong>Integrated Development Environment (IDE)</strong></td>
+          <td>Code authoring, syntax highlighting, and debugging (Visual Studio Code).</td>
+          <td>Open-source software; installed and configured.</td>
+        </tr>
+        <tr>
+          <td><strong>Python & PostgreSQL RDBMS</strong></td>
+          <td>Backend execution runtime and local database management.</td>
+          <td>Free and open-source packages; installed locally on development environments.</td>
+        </tr>
+        <tr>
+          <td><strong>Razorpay Sandbox Account</strong></td>
+          <td>Generating test API keys, simulating customer transactions, and webhook delivery.</td>
+          <td>Free developer account provisioned via Razorpay dashboard; available.</td>
+        </tr>
+        <tr>
+          <td><strong>Google Cloud Console Credentials</strong></td>
+          <td>OAuth 2.0 Client ID and Secret for Google Sign-In integration.</td>
+          <td>Configured via Google Cloud Developer Console; available.</td>
+        </tr>
+        <tr>
+          <td><strong>Postman API Platform</strong></td>
+          <td>Designing, documenting, and executing automated REST API test suites.</td>
+          <td>Free desktop client; installed and verified.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 class="section-title">9. What Could Be the Total Cost of the Project?</h3>
+    <p>
+      The project is intentionally architected using open-source frameworks, zero-cost developer tiers, and sandbox payment integrations, ensuring an economical development cycle.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 38%;">Potential cost item</th>
+          <th style="width: 38%;">Current status</th>
+          <th>Amount to enter</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Development software and IDEs</strong></td>
+          <td>VS Code, Git, Python, PostgreSQL (Free & Open Source)</td>
+          <td><strong>₹0.00 (Free)</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Backend & Database Local Hosting</strong></td>
+          <td>Run locally on team hardware during development</td>
+          <td><strong>₹0.00 (Free)</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Razorpay Payment Gateway</strong></td>
+          <td>Test Mode / Sandbox environment for academic simulation</td>
+          <td><strong>₹0.00 (Free)</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Google Identity Services (OAuth)</strong></td>
+          <td>Free tier for development authentication credentials</td>
+          <td><strong>₹0.00 (Free)</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Domain & Cloud Deployment (Optional)</strong></td>
+          <td>Cloud hosting (Render / Railway / Supabase free tiers)</td>
+          <td><strong>₹0.00 (Optional)</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Estimated Total Cost</strong></td>
+          <td><strong>Zero-budget open-source academic implementation</strong></td>
+          <td><strong>₹0.00 (INR)</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 8: RESOURCES AVAILABLE TO US ==================== -->
+  <div class="page-break">
+    <div class="header-tag">BEE-II (24CSE0315) | PLENTI | Page 8</div>
+
+    <h3 class="section-title">10. Resources Available to Us</h3>
+    <p>
+      The team has assembled a comprehensive repository of reference specifications, starter architectures, and documentation assets to guide implementation:
+    </p>
+    <ul>
+      <li><strong>Project Specifications & Data Schemas:</strong> Verified database schema encompassing 9 tables (<code>users</code>, <code>restaurants</code>, <code>food_listings</code>, <code>bookings</code>, <code>payments</code>, <code>payment_webhook_events</code>, <code>notifications</code>, <code>email_verification_tokens</code>, <code>password_reset_tokens</code>).</li>
+      <li><strong>Interactive UI Prototypes:</strong> Functional client pages (<code>index.html</code>, <code>login.html</code>, <code>signup.html</code>, <code>restaurant-dashboard.html</code>, <code>admin-dashboard.html</code>, <code>customer-bookings.html</code>).</li>
+      <li><strong>Official Documentation:</strong> Django REST Framework, PostgreSQL manual, Razorpay API references, and Google Identity guides.</li>
+      <li><strong>Academic Mentorship:</strong> Regular supervision and review sessions under project guide <strong>Gaurav Pimplekar</strong> at Chitkara University.</li>
+    </ul>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 32%;">Resource</th>
+          <th>How it supports the project</th>
+          <th style="width: 25%;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>UI Prototypes & Workflows</strong></td>
+          <td>Establishes user journey, interactive components, and visual layouts for all portals.</td>
+          <td>Available in project repository.</td>
+        </tr>
+        <tr>
+          <td><strong>Database Schema & ER Models</strong></td>
+          <td>Guides database migrations, constraint enforcement, and query optimization.</td>
+          <td>Fully defined and documented.</td>
+        </tr>
+        <tr>
+          <td><strong>Developer Documentation & APIs</strong></td>
+          <td>Provides architectural standards for authentication, payments, and WebSockets.</td>
+          <td>Publicly available and referenced.</td>
+        </tr>
+        <tr>
+          <td><strong>Faculty Guidance & Review</strong></td>
+          <td>Ensures alignment with BEE-II academic guidelines and evaluation criteria.</td>
+          <td>Ongoing scheduled reviews.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+
+</div>
+</body>
+</html>

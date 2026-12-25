@@ -142,9 +142,25 @@
         <div class="empty-state-title">Loading your reservations...</div>
       </div>
     </div>
+
+    <!-- WhatsApp Alerts Opt-In (Mock Mode) -->
+    <section style="margin-top:32px; background:#F8FAFC; border:1px solid var(--color-border); border-radius:var(--radius-lg); padding:20px;">
+      <h2 style="font-size:1.1rem; font-weight:800; color:var(--color-text); margin:0 0 6px;">💬 WhatsApp Order Alerts (Preview / Mock Mode)</h2>
+      <p style="font-size:0.85rem; color:var(--color-text-secondary); margin:0 0 14px;">Opt in to receive pickup reminders. Currently runs in mock mode (no live WhatsApp messages are sent yet).</p>
+      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:0.9rem; cursor:pointer;">
+          <input type="checkbox" id="waOptInCheckbox" />
+          Enable WhatsApp alerts
+        </label>
+        <input type="tel" id="waPhoneInput" class="form-input" placeholder="+91 9876543210" style="max-width:220px; padding:8px 12px;" />
+        <button class="btn btn-primary btn-sm" id="saveWaPrefsBtn" type="button">Save Preference</button>
+        <span id="waPrefsStatus" style="font-size:0.82rem; color:#059669;"></span>
+      </div>
+    </section>
   </main>
 
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="assets/js/config.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/realtime.js"></script>
@@ -200,6 +216,9 @@
         return;
       }
 
+      const esc = window.escapeHtml;
+      const safeImg = window.safeUrl;
+
       container.innerHTML = allBookings.map(b => {
         const statusClass = b.status === 'CONFIRMED' ? 'badge-confirmed' :
                             b.status === 'READY_FOR_PICKUP' ? 'badge-ready' :
@@ -207,40 +226,43 @@
                             b.status === 'CANCELLED' ? 'badge-cancelled' : 'badge-pending';
 
         const isPaid = b.payment_status === 'PAID' || b.payment_status === 'PAYMENT_SUCCESS';
-        const isPendingPayment = (b.payment_status === 'PAYMENT_PENDING' || b.payment_status === 'PAYMENT_FAILED') && b.status !== 'CANCELLED';
+        const isPendingPayment = b.payment_method !== 'CASH_ON_PICKUP' && (b.payment_status === 'PAYMENT_PENDING' || b.payment_status === 'PAYMENT_FAILED') && b.status !== 'CANCELLED';
         const canCancel = (b.status === 'PENDING' || b.status === 'CONFIRMED') && !b.refund_status;
+        const bId = Number(b.id);
 
         const payBadge = isPaid
           ? `<span class="badge" style="background:#D1FAE5; color:#065F46;">PAID ✓</span>`
           : b.payment_status === 'REFUNDED'
           ? `<span class="badge" style="background:#FEE2E2; color:#991B1B;">REFUNDED</span>`
-          : `<span class="badge" style="background:#FEF3C7; color:#92400E;">${(b.payment_status || 'PENDING').replace(/_/g, ' ')}</span>`;
+          : b.payment_method === 'CASH_ON_PICKUP' && b.status !== 'CANCELLED'
+          ? `<span class="badge" style="background:#FEF3C7; color:#92400E;">PAY AT PICKUP</span>`
+          : `<span class="badge" style="background:#FEF3C7; color:#92400E;">${esc((b.payment_status || 'PENDING').replace(/_/g, ' '))}</span>`;
 
         return `
-          <article class="booking-card" id="bookingCard-${b.id}">
-            <img class="booking-card-img" src="${b.listing_image || 'assets/images/bakery_box.jpg'}" alt="${b.listing_name}" onerror="this.src='assets/images/bakery_box.jpg'"/>
+          <article class="booking-card" id="bookingCard-${bId}">
+            <img class="booking-card-img" src="${safeImg(b.listing_image)}" alt="${esc(b.listing_name)}" onerror="this.src='assets/images/bakery_box.jpg'"/>
             <div class="booking-card-info">
               <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                <span style="font-size:0.75rem; color:#888; font-weight:700;">ORDER #${b.booking_number}</span>
+                <span style="font-size:0.75rem; color:#888; font-weight:700;">ORDER #${esc(b.booking_number)}</span>
                 ${payBadge}
               </div>
-              <h3>${b.listing_name}</h3>
+              <h3>${esc(b.listing_name)}</h3>
               <div class="booking-card-meta">
-                <span>📍 <strong>${b.restaurant_name}</strong> · ${b.restaurant_address}</span>
-                <span>⏰ Pickup Window: <strong>${b.pickup_start} – ${b.pickup_end}</strong></span>
-                <span>📦 Quantity: <strong>${b.quantity} box(es)</strong></span>
-                ${b.razorpay_payment_id ? `<span style="font-size:0.78rem; color:#64748B;">💳 Razorpay Ref: <code>${b.razorpay_payment_id}</code></span>` : ''}
-                ${b.refund_id ? `<span style="font-size:0.78rem; color:#DC2626;">↩️ Refund ID: <code>${b.refund_id}</code></span>` : ''}
+                <span>📍 <strong>${esc(b.restaurant_name)}</strong> · ${esc(b.restaurant_address)}</span>
+                <span>⏰ Pickup Window: <strong>${esc(b.pickup_start)} – ${esc(b.pickup_end)}</strong></span>
+                <span>📦 Quantity: <strong>${Number(b.quantity)} box(es)</strong></span>
+                ${b.razorpay_payment_id ? `<span style="font-size:0.78rem; color:#64748B;">💳 Razorpay Ref: <code>${esc(b.razorpay_payment_id)}</code></span>` : ''}
+                ${b.refund_id ? `<span style="font-size:0.78rem; color:#DC2626;">↩️ Refund ID: <code>${esc(b.refund_id)}</code></span>` : ''}
               </div>
-              <div class="pickup-code-box">Pickup Verification PIN: ${b.pickup_code || '----'}</div>
+              <div class="pickup-code-box">Pickup Verification PIN: ${esc(b.pickup_code || '----')}</div>
             </div>
             <div class="booking-card-side">
-              <span class="badge ${statusClass}">${b.status.replace(/_/g, ' ')}</span>
+              <span class="badge ${statusClass}">${esc(String(b.status || '').replace(/_/g, ' '))}</span>
               <div class="booking-amount">₹${parseFloat(b.total_amount).toFixed(2)}</div>
               ${isPendingPayment ? `
-                <button class="btn btn-primary btn-sm" onclick="retryOrderPayment(${b.id})" style="font-size:0.8rem; padding:6px 12px;">⚡ Pay Now (Razorpay)</button>
+                <button class="btn btn-primary btn-sm" onclick="retryOrderPayment(${bId})" style="font-size:0.8rem; padding:6px 12px;">⚡ Pay Now (Razorpay)</button>
               ` : ''}
-              ${canCancel ? `<button class="btn btn-outline btn-sm" onclick="cancelBooking(${b.id})" style="color:#E74C3C; border-color:#F5B7B1;">Cancel Order</button>` : ''}
+              ${canCancel ? `<button class="btn btn-outline btn-sm" onclick="cancelBooking(${bId})" style="color:#E74C3C; border-color:#F5B7B1;">Cancel Order</button>` : ''}
             </div>
           </article>
         `;
@@ -328,7 +350,32 @@
       }
     });
 
+    async function loadWhatsappPrefs() {
+      const res = await API.getPreferences();
+      if (!res.ok || !res.data) return;
+      const cb = document.getElementById('waOptInCheckbox');
+      const phone = document.getElementById('waPhoneInput');
+      if (cb) cb.checked = !!res.data.whatsapp_opt_in;
+      if (phone) phone.value = res.data.whatsapp_phone || '';
+    }
+
+    document.getElementById('saveWaPrefsBtn')?.addEventListener('click', async () => {
+      const statusEl = document.getElementById('waPrefsStatus');
+      const res = await API.updatePreferences({
+        whatsapp_opt_in: document.getElementById('waOptInCheckbox').checked,
+        whatsapp_phone: document.getElementById('waPhoneInput').value.trim(),
+      });
+      if (res.ok) {
+        statusEl.textContent = 'Saved! (Mock mode)';
+        statusEl.style.color = '#059669';
+      } else {
+        statusEl.textContent = 'Could not save.';
+        statusEl.style.color = '#DC2626';
+      }
+    });
+
     loadBookings();
+    loadWhatsappPrefs();
   </script>
 </body>
 </html>

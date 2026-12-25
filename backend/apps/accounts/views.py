@@ -246,6 +246,34 @@ class MeView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
+class PreferencesView(APIView):
+    """
+    GET/PATCH /api/auth/preferences/
+    Lets users view or update WhatsApp alert opt-in (mock sender only).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        return Response({
+            'whatsapp_opt_in': user.whatsapp_opt_in,
+            'whatsapp_phone': user.whatsapp_phone or user.phone or '',
+        }, status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        user = request.user
+        if 'whatsapp_opt_in' in request.data:
+            user.whatsapp_opt_in = bool(request.data.get('whatsapp_opt_in'))
+        if 'whatsapp_phone' in request.data:
+            user.whatsapp_phone = str(request.data.get('whatsapp_phone') or '').strip()[:20]
+        user.save(update_fields=['whatsapp_opt_in', 'whatsapp_phone'])
+        return Response({
+            'whatsapp_opt_in': user.whatsapp_opt_in,
+            'whatsapp_phone': user.whatsapp_phone or user.phone or '',
+            'message': 'Preferences updated (WhatsApp alerts currently run in mock mode).',
+        }, status=status.HTTP_200_OK)
+
+
 # ─── Token Refresh ──────────────────────────────────────────────────────────────
 
 class TokenRefreshCustomView(TokenRefreshView):

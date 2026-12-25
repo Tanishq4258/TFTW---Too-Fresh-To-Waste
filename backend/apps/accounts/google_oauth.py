@@ -14,8 +14,8 @@ Environment variables required:
   GOOGLE_CLIENT_SECRET — from Google Cloud Console
   GOOGLE_REDIRECT_URI  — must match exactly what's registered in Google Cloud Console
                          e.g. http://localhost:8000/api/auth/google/callback/ (dev)
-                              https://api.toofreshtowaste.in/api/auth/google/callback/ (prod)
-  FRONTEND_URL         — where to redirect after auth (e.g. https://toofreshtowaste.in)
+                              https://<your-api-domain>/api/auth/google/callback/ (prod)
+  FRONTEND_URL         — where to redirect after auth (e.g. https://<your-site-domain>)
 """
 
 import os

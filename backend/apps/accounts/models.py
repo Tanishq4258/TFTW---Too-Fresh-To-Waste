@@ -96,6 +96,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     # ── Google OAuth ───────────────────────────────────────────────────────────
     google_id = models.CharField(max_length=128, blank=True, default='', db_index=True)
 
+    # ── WhatsApp Alerts (opt-in only; mock sender) ────────────────────────────
+    whatsapp_opt_in = models.BooleanField(default=False)
+    whatsapp_phone = models.CharField(max_length=20, blank=True, default='')
+
     # ── Timestamps ─────────────────────────────────────────────────────────────
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -224,3 +228,28 @@ class PasswordResetToken(models.Model):
         cls.objects.filter(user=user, used=False).update(used=True)
         token_value = secrets.token_urlsafe(48)
         return cls.objects.create(user=user, token=token_value)
+
+
+class WhatsAppMessageLog(models.Model):
+    """
+    Stores mock WhatsApp alert messages when a user opts in.
+    No real WhatsApp messages are sent unless a real provider is configured later.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='whatsapp_logs',
+    )
+    phone = models.CharField(max_length=20)
+    event_type = models.CharField(max_length=40, default='order_update')
+    message = models.TextField()
+    provider = models.CharField(max_length=20, default='mock')
+    status = models.CharField(max_length=20, default='mock_sent')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'whatsapp_message_logs'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"WhatsApp({self.status}) to {self.phone}: {self.event_type}"

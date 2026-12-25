@@ -2,11 +2,18 @@
    TOO FRESH TO WASTE — Auth API Client
    Handles all communication with the Django backend.
 
-   Backend URL: http://127.0.0.1:8000
-   Override by setting window.TFTW_API_URL before this script loads.
+   Backend URL is resolved via assets/js/config.js (window.TFTW_API_URL or
+   <meta name="tftw-api-url" content="https://your-api-domain">).
    ============================================= */
 
-const API_BASE = (window.TFTW_API_URL || 'http://127.0.0.1:8000') + '/api/auth';
+function _getTftwBackendUrl() {
+  if (window.TFTW_API_URL) return String(window.TFTW_API_URL).replace(/\/+$/, '');
+  const host = window.location.hostname;
+  const isLocal = window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '';
+  return isLocal ? 'http://127.0.0.1:8000' : window.location.origin;
+}
+
+const API_BASE = _getTftwBackendUrl() + '/api/auth';
 
 // ─── Token Storage ────────────────────────────────────────────────────────────
 

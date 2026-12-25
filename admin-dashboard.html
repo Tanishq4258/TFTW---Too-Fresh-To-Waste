@@ -159,7 +159,7 @@
       <div style="padding-top:20px; border-top:1px solid #E2E8F0;">
         <div style="margin-bottom:12px; font-size:0.85rem; color:#64748B;">
           <strong id="adminName" style="color:#1E293B; display:block; font-size:0.95rem;">TFTW Administrator</strong>
-          <span id="adminEmail">admin@tftw.dev</span>
+          <span id="adminEmail"></span>
         </div>
         <button class="btn btn-outline btn-sm" id="adminLogoutBtn" style="width:100%;">Log Out</button>
       </div>
@@ -188,6 +188,13 @@
               <div>
                 <div class="dash-stat-value" id="kpiRevenue">₹0</div>
                 <div class="dash-stat-label">Platform Volume</div>
+              </div>
+            </div>
+            <div class="dash-stat-card">
+              <div class="dash-stat-icon amber">🏦</div>
+              <div>
+                <div class="dash-stat-value" id="kpiCommission">₹0</div>
+                <div class="dash-stat-label">Commission Earned</div>
               </div>
             </div>
             <div class="dash-stat-card">
@@ -338,13 +345,13 @@
                     <th>Owner Account</th>
                     <th>Category</th>
                     <th>City / Address</th>
-                    <th>Phone</th>
+                    <th>FSSAI License</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="adminRestaurantsTable">
-                  <tr><td colspan="7" style="text-align:center; padding:30px; color:#888;">Loading partners...</td></tr>
+                  <tr><td colspan="8" style="text-align:center; padding:30px; color:#888;">Loading partners...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -419,6 +426,7 @@
     </main>
   </div>
 
+  <script src="assets/js/config.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/realtime.js"></script>
@@ -458,7 +466,9 @@
       dashboardData = res.data;
       const m = dashboardData.metrics;
 
-      document.getElementById('kpiRevenue').textContent = '₹' + m.total_revenue.toFixed(2);
+      document.getElementById('kpiRevenue').textContent = '₹' + Number(m.total_revenue || 0).toFixed(2);
+      const commEl = document.getElementById('kpiCommission');
+      if (commEl) commEl.textContent = '₹' + Number(m.total_commission || 0).toFixed(2);
       document.getElementById('kpiMealsSold').textContent = m.food_items_sold;
       document.getElementById('kpiTotalBookings').textContent = m.total_bookings;
       document.getElementById('kpiPartners').textContent = m.active_restaurants;
@@ -483,21 +493,22 @@
       `;
 
       // Recent Activity
+      const esc = window.escapeHtml;
       const tbody = document.getElementById('overviewRecentOrdersTable');
       if (dashboardData.recent_bookings.length === 0) {
         tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#888;">No recent bookings recorded yet.</td></tr>`;
       } else {
         tbody.innerHTML = dashboardData.recent_bookings.map(b => `
           <tr>
-            <td><strong>#${b.booking_number}</strong></td>
-            <td>${b.customer_name}</td>
-            <td>${b.restaurant_name}</td>
-            <td>${b.listing_name}</td>
-            <td>${b.quantity}</td>
+            <td><strong>#${esc(b.booking_number)}</strong></td>
+            <td>${esc(b.customer_name)}</td>
+            <td>${esc(b.restaurant_name)}</td>
+            <td>${esc(b.listing_name)}</td>
+            <td>${Number(b.quantity)}</td>
             <td><strong>₹${parseFloat(b.total_amount).toFixed(2)}</strong></td>
-            <td><code>${b.pickup_code || '----'}</code></td>
-            <td><span class="badge ${getStatusBadge(b.status)}">${b.status.replace(/_/g, ' ')}</span></td>
-            <td>${new Date(b.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</td>
+            <td><code>${esc(b.pickup_code || '----')}</code></td>
+            <td><span class="badge ${getStatusBadge(b.status)}">${esc(String(b.status || '').replace(/_/g, ' '))}</span></td>
+            <td>${esc(new Date(b.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}))}</td>
           </tr>
         `).join('');
       }
@@ -512,12 +523,13 @@
       const trends = analyticsData.daily_trends || [];
       const maxCount = Math.max(...trends.map(t => t.bookings), 1);
 
+      const esc = window.escapeHtml;
       chart.innerHTML = trends.map(t => {
         const heightPct = Math.max(Math.round((t.bookings / maxCount) * 100), 12);
         return `
           <div class="bar-col">
-            <div class="bar-fill" style="height:${heightPct}%;" data-tooltip="${t.bookings} bookings (₹${t.revenue.toFixed(0)})"></div>
-            <div class="bar-label">${t.date}</div>
+            <div class="bar-fill" style="height:${heightPct}%;" data-tooltip="${Number(t.bookings)} bookings (₹${Number(t.revenue).toFixed(0)})"></div>
+            <div class="bar-label">${esc(t.date)}</div>
           </div>
         `;
       }).join('');
@@ -533,42 +545,44 @@
         return;
       }
 
+      const esc = window.escapeHtml;
       tbody.innerHTML = res.data.map(b => {
+        const bId = Number(b.id);
         const isPaid = b.payment_status === 'PAID' || b.payment_status === 'PAYMENT_SUCCESS';
         const isRefunded = b.payment_status === 'REFUNDED' || b.refund_status === 'REFUNDED';
-        const canRefund = isPaid && !isRefunded;
+        const canRefund = isPaid && !isRefunded && !!b.razorpay_payment_id;
 
         const payBadge = isPaid
           ? `<span class="badge" style="background:#D1FAE5; color:#065F46;">PAID ✓</span>`
           : isRefunded
           ? `<span class="badge" style="background:#FEE2E2; color:#991B1B;">REFUNDED</span>`
-          : `<span class="badge" style="background:#FEF3C7; color:#92400E;">${(b.payment_status || 'PENDING').replace(/_/g, ' ')}</span>`;
+          : `<span class="badge" style="background:#FEF3C7; color:#92400E;">${esc((b.payment_status || 'PENDING').replace(/_/g, ' '))}</span>`;
 
         const rzpIds = `
           <div style="font-size:0.75rem; color:#475569; display:flex; flex-direction:column; gap:2px;">
-            ${b.razorpay_order_id ? `<span>Order: <code>${b.razorpay_order_id}</code></span>` : '<span>Order: —</span>'}
-            ${b.razorpay_payment_id ? `<span>Payment: <code>${b.razorpay_payment_id}</code></span>` : '<span>Payment: —</span>'}
-            ${b.refund_id ? `<span style="color:#DC2626;">Refund: <code>${b.refund_id}</code></span>` : ''}
+            ${b.razorpay_order_id ? `<span>Order: <code>${esc(b.razorpay_order_id)}</code></span>` : '<span>Order: —</span>'}
+            ${b.razorpay_payment_id ? `<span>Payment: <code>${esc(b.razorpay_payment_id)}</code></span>` : '<span>Payment: —</span>'}
+            ${b.refund_id ? `<span style="color:#DC2626;">Refund: <code>${esc(b.refund_id)}</code></span>` : ''}
           </div>
         `;
 
         return `
           <tr>
-            <td><strong>#${b.booking_number}</strong></td>
+            <td><strong>#${esc(b.booking_number)}</strong></td>
             <td>
-              <div style="font-weight:700;">${b.customer_name}</div>
-              <div style="font-size:0.78rem; color:#64748B;">${b.customer_phone || b.customer_email || ''}</div>
+              <div style="font-weight:700;">${esc(b.customer_name)}</div>
+              <div style="font-size:0.78rem; color:#64748B;">${esc(b.customer_phone || b.customer_email || '')}</div>
             </td>
-            <td>${b.restaurant_name}</td>
-            <td>${b.quantity}x ${b.listing_name}</td>
+            <td>${esc(b.restaurant_name)}</td>
+            <td>${Number(b.quantity)}x ${esc(b.listing_name)}</td>
             <td><strong>₹${parseFloat(b.total_amount).toFixed(2)}</strong></td>
             <td>${payBadge}</td>
             <td>${rzpIds}</td>
-            <td><span class="badge ${getStatusBadge(b.status)}">${b.status.replace(/_/g, ' ')}</span></td>
-            <td>${new Date(b.created_at).toLocaleDateString()} ${new Date(b.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</td>
+            <td><span class="badge ${getStatusBadge(b.status)}">${esc(String(b.status || '').replace(/_/g, ' '))}</span></td>
+            <td>${esc(new Date(b.created_at).toLocaleDateString())} ${esc(new Date(b.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}))}</td>
             <td>
               ${canRefund ? `
-                <button class="order-action-btn btn-cancel" onclick="triggerAdminRefund(${b.id}, '${b.booking_number}', '${b.total_amount}')">
+                <button class="order-action-btn btn-cancel" data-booking-id="${bId}" data-booking-num="${esc(b.booking_number)}" data-amount="${esc(b.total_amount)}" onclick="triggerAdminRefund(Number(this.dataset.bookingId), this.dataset.bookingNum, this.dataset.amount)">
                   ↩ Issue Refund
                 </button>
               ` : isRefunded ? `
@@ -598,7 +612,7 @@
       if (res.ok && res.data) {
         Realtime.notify('Refund Processed', `Order #${bookingNumber} was refunded successfully via Razorpay (Refund ID: ${res.data.refund_id})`, 'warning');
         loadAdminOrders();
-        loadDashboardMetrics();
+        loadDashboardStats();
       } else {
         alert(res.data?.error || 'Failed to process refund.');
       }
@@ -606,28 +620,50 @@
 
 
     async function loadAdminRestaurants() {
-      const res = await API.getRestaurants();
+      const res = await API.getAdminRestaurants();
       const tbody = document.getElementById('adminRestaurantsTable');
       if (!res.ok || !res.data || res.data.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#888;">No restaurant partners registered.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = res.data.map(r => `
+      const esc = window.escapeHtml;
+      tbody.innerHTML = res.data.map(r => {
+        const rId = Number(r.id);
+        const badgeCls = r.status === 'active' ? 'badge-active' : (r.status === 'pending' ? 'badge-pending' : 'badge-cancelled');
+        const fssaiBadge = r.fssai_verified
+          ? `<span class="badge badge-active">Verified ✓</span>`
+          : (r.fssai_number ? `<span class="badge badge-pending">Unverified</span>` : `<span class="badge badge-cancelled">Missing</span>`);
+        const approveBtn = r.status === 'active'
+          ? `<button class="order-action-btn btn-cancel" onclick="toggleRestaurantStatus(${rId}, 'suspended')">Suspend</button>`
+          : (r.fssai_verified
+              ? `<button class="order-action-btn btn-confirm" onclick="toggleRestaurantStatus(${rId}, 'active')">Approve</button>`
+              : `<button class="order-action-btn btn-confirm" onclick="verifyAndApproveRestaurant(${rId})">Verify FSSAI &amp; Approve</button>`);
+        return `
         <tr>
-          <td><strong>${r.business_name}</strong></td>
-          <td>${r.owner_name} (${r.owner_email})</td>
-          <td>${r.category}</td>
-          <td>${r.city} · ${r.address}</td>
-          <td>${r.phone || '—'}</td>
-          <td><span class="badge ${r.status === 'active' ? 'badge-active' : 'badge-cancelled'}">${r.status}</span></td>
+          <td><strong>${esc(r.business_name)}</strong></td>
+          <td>${esc(r.owner_name)} (${esc(r.owner_email)})</td>
+          <td>${esc(r.category)}</td>
+          <td>${esc(r.city)} · ${esc(r.address)}</td>
           <td>
-            <button class="order-action-btn ${r.status === 'active' ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleRestaurantStatus(${r.id}, '${r.status === 'active' ? 'suspended' : 'active'}')">
-              ${r.status === 'active' ? 'Suspend' : 'Approve'}
-            </button>
+            <div style="font-family:monospace; font-size:0.82rem;">${esc(r.fssai_number || 'Not provided')}</div>
+            <div style="margin-top:4px;">${fssaiBadge}</div>
           </td>
+          <td><span class="badge ${badgeCls}">${esc(r.status)}</span></td>
+          <td>${approveBtn}</td>
         </tr>
-      `).join('');
+      `;}).join('');
+    }
+
+    async function verifyAndApproveRestaurant(id) {
+      if (!confirm('Have you verified this partner’s 14-digit FSSAI license number on FoSCoS and want to approve them?')) return;
+      const res = await API.toggleRestaurantStatus(id, 'active', { fssai_verified: true });
+      if (res.ok) {
+        Realtime.notify('Partner Approved', 'FSSAI verified and partner activated.', 'success');
+        loadAdminRestaurants();
+      } else {
+        alert(res.data?.error || 'Could not verify FSSAI and approve partner.');
+      }
     }
 
     async function toggleRestaurantStatus(id, newStatus) {
@@ -635,34 +671,39 @@
       if (res.ok) {
         Realtime.notify('Restaurant Status Updated', `Partner status changed to ${newStatus}`, 'info');
         loadAdminRestaurants();
+      } else {
+        alert(res.data?.error || 'Could not update restaurant status.');
       }
     }
 
     async function loadAdminListings() {
-      const res = await API.getListings({ category: 'all' });
+      const res = await API.getAdminListings();
       const tbody = document.getElementById('adminListingsTable');
       if (!res.ok || !res.data || res.data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#888;">No listings currently active.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#888;">No listings found.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = res.data.map(l => `
+      const esc = window.escapeHtml;
+      tbody.innerHTML = res.data.map(l => {
+        const lId = Number(l.id);
+        return `
         <tr>
-          <td><strong>${l.name}</strong></td>
-          <td>${l.restaurant_name}</td>
-          <td>${l.category}</td>
+          <td><strong>${esc(l.name)}</strong></td>
+          <td>${esc(l.restaurant_name)}</td>
+          <td>${esc(l.category)}</td>
           <td>₹${parseFloat(l.original_price).toFixed(2)}</td>
           <td><strong style="color:var(--color-primary);">₹${parseFloat(l.discounted_price).toFixed(2)}</strong></td>
-          <td>${l.quantity_available} / ${l.quantity}</td>
-          <td>${l.pickup_start} – ${l.pickup_end}</td>
-          <td><span class="badge ${l.status === 'active' ? 'badge-active' : 'badge-inactive'}">${l.status}</span></td>
+          <td>${Number(l.quantity_available)} / ${Number(l.quantity)}</td>
+          <td>${esc(l.pickup_start)} – ${esc(l.pickup_end)}</td>
+          <td><span class="badge ${l.status === 'active' ? 'badge-active' : 'badge-inactive'}">${esc(l.status)}</span></td>
           <td>
-            <button class="order-action-btn ${l.status === 'active' ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleListingAdmin(${l.id}, '${l.status === 'active' ? 'inactive' : 'active'}')">
+            <button class="order-action-btn ${l.status === 'active' ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleListingAdmin(${lId}, '${l.status === 'active' ? 'inactive' : 'active'}')">
               ${l.status === 'active' ? 'Deactivate' : 'Activate'}
             </button>
           </td>
         </tr>
-      `).join('');
+      `;}).join('');
     }
 
     async function toggleListingAdmin(id, newStatus) {
@@ -688,17 +729,18 @@
         return;
       }
 
+      const esc = window.escapeHtml;
       tbody.innerHTML = res.data.map(u => `
         <tr>
-          <td>#${u.id}</td>
-          <td><strong>${u.full_name}</strong></td>
-          <td>${u.email}</td>
-          <td>${u.phone || '—'}</td>
-          <td><span class="badge" style="background:#F1F5F9; color:#475569;">${u.account_type.toUpperCase()}</span></td>
+          <td>#${Number(u.id)}</td>
+          <td><strong>${esc(u.full_name)}</strong></td>
+          <td>${esc(u.email)}</td>
+          <td>${esc(u.phone || '—')}</td>
+          <td><span class="badge" style="background:#F1F5F9; color:#475569;">${esc(String(u.account_type || '').toUpperCase())}</span></td>
           <td><span class="badge ${u.is_active ? 'badge-active' : 'badge-cancelled'}">${u.is_active ? 'Active' : 'Disabled'}</span></td>
-          <td>${new Date(u.date_joined).toLocaleDateString()}</td>
+          <td>${esc(new Date(u.date_joined).toLocaleDateString())}</td>
           <td>
-            <button class="order-action-btn ${u.is_active ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleUser(${u.id}, ${!u.is_active})">
+            <button class="order-action-btn ${u.is_active ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleUser(${Number(u.id)}, ${!u.is_active})">
               ${u.is_active ? 'Disable' : 'Enable'}
             </button>
           </td>
@@ -754,7 +796,9 @@
 
     // ─── Realtime Event Handlers for Admin ───
     Realtime.on('booking_created', (data) => {
-      Realtime.notify('New Booking Logged', `Order #${data.booking.booking_number} (${data.booking.listing_name}) booked by ${data.customer_name}!`, 'info');
+      if (data.booking) {
+        Realtime.notify('New Booking Logged', `Order #${data.booking.booking_number} (${data.booking.listing_name}) booked by ${data.booking.customer_name || 'Customer'}!`, 'info');
+      }
       loadDashboardStats();
       loadAdminOrders();
       loadAnalytics();

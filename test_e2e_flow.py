@@ -10,6 +10,7 @@ Tests:
   7. Cross-Tenant Authorization Checks (Customer -> Admin, Rest A -> Rest B)
 """
 
+import os
 import sys
 import json
 import urllib.request
@@ -19,7 +20,15 @@ from decimal import Decimal
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:8000")
+ADMIN_EMAIL = os.getenv("E2E_ADMIN_EMAIL", "")
+ADMIN_PASSWORD = os.getenv("E2E_ADMIN_PASSWORD", "")
+PARTNER_EMAIL = os.getenv("E2E_PARTNER_EMAIL", "")
+PARTNER_PASSWORD = os.getenv("E2E_PARTNER_PASSWORD", "")
+OTHER_PARTNER_EMAIL = os.getenv("E2E_OTHER_PARTNER_EMAIL", "")
+OTHER_PARTNER_PASSWORD = os.getenv("E2E_OTHER_PARTNER_PASSWORD", "")
+CUSTOMER_EMAIL = os.getenv("E2E_CUSTOMER_EMAIL", "")
+CUSTOMER_PASSWORD = os.getenv("E2E_CUSTOMER_PASSWORD", "")
 
 
 
@@ -44,11 +53,26 @@ def run_tests():
     print("STARTING TOO FRESH TO WASTE FULL-STACK E2E TESTS")
     print("==================================================")
 
+    missing = [
+        name for name, val in [
+            ("E2E_ADMIN_EMAIL", ADMIN_EMAIL),
+            ("E2E_ADMIN_PASSWORD", ADMIN_PASSWORD),
+            ("E2E_PARTNER_EMAIL", PARTNER_EMAIL),
+            ("E2E_PARTNER_PASSWORD", PARTNER_PASSWORD),
+            ("E2E_OTHER_PARTNER_EMAIL", OTHER_PARTNER_EMAIL),
+            ("E2E_OTHER_PARTNER_PASSWORD", OTHER_PARTNER_PASSWORD),
+            ("E2E_CUSTOMER_EMAIL", CUSTOMER_EMAIL),
+            ("E2E_CUSTOMER_PASSWORD", CUSTOMER_PASSWORD),
+        ] if not val
+    ]
+    if missing:
+        raise SystemExit(f"Set required E2E environment variables before running: {', '.join(missing)}")
+
     # 1. LOGIN ADMIN
     print("\n[Test 1] Logging in as Admin...")
     status, res = http_req("/api/auth/login/", "POST", {
-        "email": "admin@tftw.dev",
-        "password": "AdminPass123!"
+        "email": ADMIN_EMAIL,
+        "password": ADMIN_PASSWORD
     })
     assert status == 200, f"Admin login failed: {res}"
     admin_token = res["tokens"]["access"]
@@ -57,8 +81,8 @@ def run_tests():
     # 2. LOGIN RESTAURANT
     print("\n[Test 2] Logging in as Restaurant Partner...")
     status, res = http_req("/api/auth/login/", "POST", {
-        "email": "morningoven@tftw.dev",
-        "password": "Partner123!"
+        "email": PARTNER_EMAIL,
+        "password": PARTNER_PASSWORD
     })
     assert status == 200, f"Restaurant login failed: {res}"
     restaurant_token = res["tokens"]["access"]
@@ -68,8 +92,8 @@ def run_tests():
     # 3. LOGIN CUSTOMER
     print("\n[Test 3] Logging in as Customer...")
     status, res = http_req("/api/auth/login/", "POST", {
-        "email": "customer@tftw.dev",
-        "password": "Customer123!"
+        "email": CUSTOMER_EMAIL,
+        "password": CUSTOMER_PASSWORD
     })
     assert status == 200, f"Customer login failed: {res}"
     customer_token = res["tokens"]["access"]
@@ -213,8 +237,8 @@ def run_tests():
 
     # Restaurant attempts to edit another restaurant's listing -> MUST BE 403 FORBIDDEN
     status, other_rest = http_req("/api/auth/login/", "POST", {
-        "email": "brewandbite@tftw.dev",
-        "password": "Partner123!"
+        "email": OTHER_PARTNER_EMAIL,
+        "password": OTHER_PARTNER_PASSWORD
     })
     other_token = other_rest["tokens"]["access"]
     status, res = http_req(f"/api/listings/{cake_listing_id}/", "PATCH", {

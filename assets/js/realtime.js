@@ -9,11 +9,30 @@
   let reconnectAttempts = 0;
   let pingInterval = null;
 
+  function esc(val) {
+    if (window.escapeHtml) return window.escapeHtml(val);
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getBackendBase() {
+    if (window.TFTW_API_URL) return String(window.TFTW_API_URL).replace(/\/+$/, '');
+    const host = window.location.hostname;
+    const isLocal = window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '';
+    return isLocal ? 'http://127.0.0.1:8000' : window.location.origin;
+  }
+
   function getWsUrl() {
-    const backendBase = window.TFTW_API_URL || 'http://127.0.0.1:8000';
+    const backendBase = getBackendBase();
     const wsProto = backendBase.startsWith('https') ? 'wss:' : 'ws:';
     const host = backendBase.replace(/^https?:\/\//, '');
-    return `${wsProto}//${host}/ws/marketplace/`;
+    const token = window.Auth ? window.Auth.getAccessToken() : localStorage.getItem('tftw_access');
+    if (!token) return null;
+    return `${wsProto}//${host}/ws/marketplace/?token=${encodeURIComponent(token)}`;
   }
 
   function emit(event, data) {
@@ -88,8 +107,8 @@
     toast.innerHTML = `
       <div style="font-size: 20px; line-height: 1;">${icon}</div>
       <div style="flex: 1;">
-        <div style="font-weight: 700; font-size: 14px; color: #242424; margin-bottom: 2px;">${title}</div>
-        <div style="font-size: 13px; color: #666; line-height: 1.4;">${message}</div>
+        <div style="font-weight: 700; font-size: 14px; color: #242424; margin-bottom: 2px;">${esc(title)}</div>
+        <div style="font-size: 13px; color: #666; line-height: 1.4;">${esc(message)}</div>
       </div>
       <button style="background: none; border: none; font-size: 16px; color: #aaa; cursor: pointer; padding: 0 2px;" onclick="this.parentElement.remove()">&times;</button>
     `;
@@ -108,6 +127,10 @@
   const Realtime = {
     connect() {
       const url = getWsUrl();
+      if (!url) {
+        // User is not logged in — WebSockets require JWT auth
+        return;
+      }
 
       try {
         socket = new WebSocket(url);
@@ -145,9 +168,13 @@
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         clearInterval(pingInterval);
         emit('disconnected');
+        // Do not loop forever if auth was rejected
+        if (event && event.code === 4401) {
+          return;
+        }
         this.scheduleReconnect();
       };
 

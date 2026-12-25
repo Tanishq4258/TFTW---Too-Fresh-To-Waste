@@ -41,13 +41,53 @@ def get_razorpay_client():
     return client
 
 
-def create_razorpay_order(amount_paise, receipt, notes=None):
+def is_mock_mode() -> bool:
+    return bool(getattr(settings, 'RAZORPAY_MOCK_MODE', False))
+
+
+def build_route_transfers(restaurant, payout_paise: int, booking_number: str):
     """
-    Creates an official Razorpay Order server-side.
+    Prepares a Razorpay Route `transfers` payload to split payouts automatically.
+    Only activates when RAZORPAY_ROUTE_ENABLED=True AND the restaurant has a
+    linked Razorpay Route account ID (acc_...).
+    """
+    if not getattr(settings, 'RAZORPAY_ROUTE_ENABLED', False):
+        return None
+    account_id = (getattr(restaurant, 'razorpay_account_id', '') or '').strip()
+    if not account_id or payout_paise <= 0:
+        return None
+    return [
+        {
+            "account": account_id,
+            "amount": int(payout_paise),
+            "currency": getattr(settings, 'RAZORPAY_CURRENCY', 'INR'),
+            "notes": {"booking_number": str(booking_number)},
+            "on_hold": 0,
+        }
+    ]
+
+
+def create_razorpay_order(amount_paise, receipt, notes=None, transfers=None):
+    """
+    Creates an official Razorpay Order server-side (or a mock test order when
+    RAZORPAY_MOCK_MODE=True).
     Amount must be an integer in the smallest currency unit (paise for INR).
     """
     if not isinstance(amount_paise, int) or amount_paise <= 0:
         raise ValueError("Order amount must be a positive integer in paise.")
+
+    if is_mock_mode():
+        import secrets
+        mock_id = f"order_mock_{secrets.token_hex(6)}"
+        logger.info(f"[MOCK] Created mock Razorpay order {mock_id} for receipt={receipt}")
+        return {
+            "id": mock_id,
+            "amount": amount_paise,
+            "currency": getattr(settings, 'RAZORPAY_CURRENCY', 'INR'),
+            "status": "created",
+            "mock": True,
+            "transfers": transfers or [],
+        }
 
     client = get_razorpay_client()
     order_payload = {
@@ -57,6 +97,8 @@ def create_razorpay_order(amount_paise, receipt, notes=None):
         "notes": notes or {},
         "payment_capture": 1,  # Auto-capture payment on authorization
     }
+    if transfers:
+        order_payload["transfers"] = transfers
 
     try:
         logger.info(f"Creating Razorpay order for receipt={receipt}, amount_paise={amount_paise}")
@@ -145,6 +187,12 @@ def create_razorpay_refund(razorpay_payment_id, amount_paise=None, notes=None):
     """
     if not razorpay_payment_id:
         raise ValueError("Valid razorpay_payment_id is required for refund.")
+
+    if is_mock_mode():
+        import secrets
+        mock_rfnd = f"rfnd_mock_{secrets.token_hex(6)}"
+        logger.info(f"[MOCK] Created mock refund {mock_rfnd} for payment_id={razorpay_payment_id}")
+        return {"id": mock_rfnd, "amount": amount_paise, "status": "processed", "mock": True}
 
     client = get_razorpay_client()
     refund_data = {}

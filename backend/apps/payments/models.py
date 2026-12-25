@@ -6,6 +6,7 @@ Tracks:
   - PaymentWebhookEvent: Idempotent ledger of processed Razorpay webhook notifications.
 """
 
+from decimal import Decimal
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -71,6 +72,12 @@ class Payment(models.Model):
         help_text='Amount in INR (Server-calculated)',
     )
     currency = models.CharField(max_length=10, default='INR')
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('15.00'))
+    commission_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    restaurant_payout_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    # Prepared for Razorpay Route automated split payouts
+    razorpay_transfer_id = models.CharField(max_length=100, blank=True, default='')
+    transfer_status = models.CharField(max_length=30, blank=True, default='not_configured')
 
     # Lifecycle State
     status = models.CharField(

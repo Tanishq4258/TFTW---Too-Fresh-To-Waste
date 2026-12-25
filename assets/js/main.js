@@ -368,7 +368,7 @@ function initLoginForm() {
               if (window.Auth) {
                 const r = await window.Auth.resendVerification(email);
                 const msg = r.data?.message || 'Verification email sent! Check your inbox.';
-                successEl.innerHTML = `✓ ${msg}`;
+                successEl.textContent = `✓ ${msg}`;
                 successEl.style.background = '';
                 successEl.style.borderColor = '';
                 successEl.style.color = '';
@@ -528,6 +528,15 @@ function initSignupForm() {
     const activeTypeBtn = document.querySelector('.account-type-btn.active');
     const accountType = activeTypeBtn?.id === 'typeBusinessBtn' ? 'business' : 'customer';
 
+    const fssaiInput = document.getElementById('signupFssai');
+    const fssaiNumber = fssaiInput?.value.trim() || '';
+    if (accountType === 'business' && !/^\d{14}$/.test(fssaiNumber)) {
+      showError('signupFssai', 'Please enter a valid 14-digit FSSAI license number.');
+      submitBtn.classList.remove('btn-loading');
+      submitBtn.disabled = false;
+      return;
+    }
+
     try {
       const res = await window.Auth.register({
         first_name: fields.firstName.value.trim(),
@@ -537,6 +546,10 @@ function initSignupForm() {
         confirm_password: confirm,
         account_type: accountType,
         phone: fields.phone?.value.trim() || '',
+        fssai_number: accountType === 'business' ? fssaiNumber : '',
+        business_name: accountType === 'business' ? (document.getElementById('signupBusinessName')?.value.trim() || '') : '',
+        address: accountType === 'business' ? (document.getElementById('signupAddress')?.value.trim() || '') : '',
+        city: accountType === 'business' ? (document.getElementById('signupCity')?.value.trim() || '') : '',
       });
 
       if (res.ok) {
@@ -567,6 +580,7 @@ function initSignupForm() {
         if (errors.email)      showError('signupEmail',     Array.isArray(errors.email)      ? errors.email[0]      : errors.email);
         if (errors.password)   showError('signupPassword',  Array.isArray(errors.password)   ? errors.password[0]   : errors.password);
         if (errors.confirm_password) showError('signupConfirmPassword', Array.isArray(errors.confirm_password) ? errors.confirm_password[0] : errors.confirm_password);
+        if (errors.fssai_number) showError('signupFssai', Array.isArray(errors.fssai_number) ? errors.fssai_number[0] : errors.fssai_number);
         if (errors.non_field_errors) showError('signupEmail', Array.isArray(errors.non_field_errors) ? errors.non_field_errors[0] : errors.non_field_errors);
         if (res.data?.error) showError('signupEmail', res.data.error);
 
@@ -598,12 +612,15 @@ function updateAuthUI() {
   }
 
   // ── Desktop navbar ──
+  const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const safeFirstName = esc(firstName);
+
   const navActions = document.querySelector('.nav-actions');
   if (navActions) {
     navActions.innerHTML = `
       ${portalBtn}
       <span class="nav-greeting" style="color:white; font-size:0.9rem; opacity:0.9; margin-right:8px;">
-        Hi, <strong>${firstName}</strong>
+        Hi, <strong>${safeFirstName}</strong>
       </span>
       <button class="btn btn-white btn-sm" id="navLogoutBtn" style="color:var(--color-primary); cursor:pointer; border:none;">
         Log Out
@@ -618,7 +635,7 @@ function updateAuthUI() {
     mobileNavActions.innerHTML = `
       <div style="margin-bottom:8px;">${portalBtn}</div>
       <span style="color:var(--color-text-muted); font-size:0.95rem; margin-bottom:8px; display:block;">
-        Signed in as <strong>${firstName}</strong>
+        Signed in as <strong>${safeFirstName}</strong>
       </span>
       <button class="btn btn-primary" id="mobileLogoutBtn" style="cursor:pointer; border:none; width:100%;">
         Log Out
@@ -648,10 +665,41 @@ async function handleLogout() {
 // =============================================
 
 let activeCategory = 'all';
+let activeDietary = 'all';
+let userCoords = null;
 let currentListings = [];
 let currentModalListing = null;
 let currentModalQty = 1;
 let currentPayMethod = 'UPI';
+
+function requestUserLocationForSort() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        resolve(userCoords);
+      },
+      () => resolve(null),
+      { timeout: 6000 }
+    );
+  });
+}
+
+function getDietaryBadge(dietaryType) {
+  const esc = window.escapeHtml || (v => String(v ?? ''));
+  const map = {
+    veg: { label: 'Veg', color: '#15803D', bg: '#DCFCE7', dot: '#16A34A' },
+    vegan: { label: 'Vegan', color: '#166534', bg: '#BBF7D0', dot: '#15803D' },
+    egg: { label: 'Egg', color: '#92400E', bg: '#FEF3C7', dot: '#D97706' },
+    non_veg: { label: 'Non-Veg', color: '#991B1B', bg: '#FEE2E2', dot: '#DC2626' },
+  };
+  const d = map[dietaryType] || map.veg;
+  return `<span style="display:inline-flex;align-items:center;gap:4px;background:${d.bg};color:${d.color};padding:2px 7px;border-radius:99px;font-size:0.72rem;font-weight:700;"><span style="width:7px;height:7px;border-radius:50%;background:${d.dot};display:inline-block;"></span>${esc(d.label)}</span>`;
+}
 
 async function initMarketplace() {
   const grid = document.getElementById('marketplaceFoodGrid');
@@ -677,10 +725,24 @@ async function initMarketplace() {
     });
   }
 
-  // Price sort
+  // Dietary filter
+  const dietSelect = document.getElementById('dietaryFilterSelect');
+  if (dietSelect) {
+    dietSelect.addEventListener('change', () => {
+      activeDietary = dietSelect.value || 'all';
+      loadMarketplaceListings();
+    });
+  }
+
+  // Price / distance sort
   const sortSelect = document.getElementById('priceSortSelect');
   if (sortSelect) {
-    sortSelect.addEventListener('change', loadMarketplaceListings);
+    sortSelect.addEventListener('change', async () => {
+      if (sortSelect.value === 'distance' && !userCoords) {
+        await requestUserLocationForSort();
+      }
+      loadMarketplaceListings();
+    });
   }
 
   // Initial load
@@ -697,9 +759,13 @@ async function loadMarketplaceListings() {
   const sort = document.getElementById('priceSortSelect')?.value || 'newest';
 
   const res = await window.API.getListings({
-    category: activeCategory,
+    category: activeCategory === 'surprise' ? 'all' : activeCategory,
+    is_surprise_box: activeCategory === 'surprise',
+    dietary_type: activeDietary,
     search,
     sort,
+    lat: userCoords ? userCoords.lat : undefined,
+    lng: userCoords ? userCoords.lng : undefined,
   });
 
   if (!res.ok || !res.data) {
@@ -732,38 +798,47 @@ function renderMarketplaceCards() {
     return;
   }
 
+  const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const safeImg = window.safeUrl || ((u, fb = 'assets/images/bakery_box.jpg') => esc(u || fb));
+
   grid.innerHTML = currentListings.map(item => {
     const isSoldOut = item.quantity_available <= 0 || item.status === 'sold_out';
     const availClass = isSoldOut ? 'sold-out' : (item.quantity_available <= 2 ? 'warning' : '');
-    const availText = isSoldOut ? 'Sold Out' : (item.quantity_available === 1 ? 'Last 1 left!' : `${item.quantity_available} left`);
-    const discountText = item.discount_percent > 0 ? `${item.discount_percent}% OFF` : 'DEAL';
+    const availText = isSoldOut ? 'Sold Out' : (item.quantity_available === 1 ? 'Last 1 left!' : `${Number(item.quantity_available)} left`);
+    const discountText = item.discount_percent > 0 ? `${Number(item.discount_percent)}% OFF` : 'DEAL';
+    const itemId = Number(item.id);
 
     return `
-      <article class="food-card" id="foodCard-${item.id}" aria-label="${item.name} listing">
+      <article class="food-card" id="foodCard-${itemId}" aria-label="${esc(item.name)} listing">
         <div class="food-card-image">
-          <img src="${item.image}" alt="${item.name}" loading="lazy" onerror="this.src='assets/images/bakery_box.jpg'"/>
-          <span class="food-card-discount">${discountText}</span>
-          <div class="food-card-availability ${availClass}" id="cardAvail-${item.id}">
+          <img src="${safeImg(item.image)}" alt="${esc(item.name)}" loading="lazy" onerror="this.src='assets/images/bakery_box.jpg'"/>
+          <span class="food-card-discount">${esc(discountText)}</span>
+          <div class="food-card-availability ${availClass}" id="cardAvail-${itemId}">
             <span class="dot" aria-hidden="true"></span>
-            ${availText}
+            ${esc(availText)}
           </div>
         </div>
         <div class="food-card-body">
-          <p class="food-card-business">${item.restaurant_name} · ${item.restaurant_city}</p>
-          <h3 class="food-card-title">${item.name}</h3>
-          <p class="food-card-desc">${item.description}</p>
+          <p class="food-card-business">${esc(item.restaurant_name)} · ${esc(item.restaurant_city)}${item.distance_km !== null && item.distance_km !== undefined ? ` · ${Number(item.distance_km).toFixed(1)} km` : ''}</p>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:6px; align-items:center;">
+            ${getDietaryBadge(item.dietary_type)}
+            ${item.is_surprise_box ? `<span style="background:#FFF0F2;color:#E11D48;padding:2px 7px;border-radius:99px;font-size:0.72rem;font-weight:700;">🎁 Surprise Box</span>` : ''}
+          </div>
+          <h3 class="food-card-title">${esc(item.name)}</h3>
+          <p class="food-card-desc">${esc(item.description)}</p>
+          ${item.allergens ? `<p style="font-size:0.74rem; color:#92400E; margin:4px 0 8px;">⚠️ Contains: ${esc(item.allergens)}</p>` : ''}
           <div class="food-card-meta">
             <div class="food-card-meta-row">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
               </svg>
-              Pickup ${item.pickup_start} – ${item.pickup_end}
+              Pickup ${esc(item.pickup_start)} – ${esc(item.pickup_end)}
             </div>
             <div class="food-card-meta-row">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
               </svg>
-              ${item.restaurant_address}
+              ${esc(item.restaurant_address)}
             </div>
           </div>
           <div class="food-card-footer">
@@ -771,7 +846,7 @@ function renderMarketplaceCards() {
               <span class="food-card-price">₹${parseFloat(item.discounted_price).toFixed(0)}</span>
               <span class="food-card-original">₹${parseFloat(item.original_price).toFixed(0)}</span>
             </div>
-            <button class="food-card-btn" onclick="openFoodModalById(${item.id})" ${isSoldOut ? 'disabled style="opacity:0.6; cursor:not-allowed;"' : ''}>
+            <button class="food-card-btn" onclick="openFoodModalById(${itemId})" ${isSoldOut ? 'disabled style="opacity:0.6; cursor:not-allowed;"' : ''}>
               ${isSoldOut ? 'Sold Out' : 'View Details'}
             </button>
           </div>
@@ -800,6 +875,15 @@ window.openFoodModalById = function (id) {
   document.getElementById('resModalRestaurant').textContent = listing.restaurant_name;
   document.getElementById('resModalAddress').textContent = listing.restaurant_address + ', ' + listing.restaurant_city;
   document.getElementById('resModalDesc').textContent = listing.description;
+  const dietInfoEl = document.getElementById('resModalDietaryInfo');
+  if (dietInfoEl) {
+    const esc = window.escapeHtml || (v => String(v ?? ''));
+    dietInfoEl.innerHTML =
+      getDietaryBadge(listing.dietary_type) +
+      (listing.is_surprise_box ? `<span style="background:#FFF0F2;color:#E11D48;padding:2px 7px;border-radius:99px;font-size:0.72rem;font-weight:700;">🎁 Surprise Box</span>` : '') +
+      (listing.allergens ? `<span style="background:#FEF3C7;color:#92400E;padding:2px 7px;border-radius:99px;font-size:0.72rem;font-weight:600;">⚠️ Allergens: ${esc(listing.allergens)}</span>` : `<span style="background:#F1F5F9;color:#64748B;padding:2px 7px;border-radius:99px;font-size:0.72rem;">No allergens listed</span>`) +
+      (listing.distance_km !== null && listing.distance_km !== undefined ? `<span style="background:#EFF6FF;color:#1D4ED8;padding:2px 7px;border-radius:99px;font-size:0.72rem;font-weight:600;">📍 ${Number(listing.distance_km).toFixed(1)} km away</span>` : '');
+  }
   document.getElementById('resModalImage').src = listing.image || 'assets/images/bakery_box.jpg';
   document.getElementById('resModalPrice').textContent = `₹${parseFloat(listing.discounted_price).toFixed(2)}`;
   document.getElementById('resModalOrigPrice').textContent = `₹${parseFloat(listing.original_price).toFixed(2)}`;
@@ -877,6 +961,7 @@ function initModalListeners() {
 }
 
 function renderSuccessConfirmation(booking) {
+  const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const body = document.getElementById('resModalBody');
   body.innerHTML = `
     <div style="text-align:center; padding:10px 0 20px;">
@@ -885,37 +970,37 @@ function renderSuccessConfirmation(booking) {
       </div>
       <h4 style="font-size:1.4rem; font-weight:800; color:#1E293B; margin-bottom:4px;">Reservation Confirmed!</h4>
       <p style="color:#64748B; font-size:0.9rem; margin-bottom:20px;">
-        ${booking.payment_status === 'PAID' ? 'Your payment has been securely verified via Razorpay.' : 'Your food box has been successfully locked and reserved.'}
+        ${booking.payment_status === 'PAID' ? 'Your payment has been securely verified via Razorpay.' : 'Your food box has been reserved. Please pay at pickup.'}
       </p>
 
       <div style="background:#F8FAFC; border:2px dashed #CBD5E1; border-radius:var(--radius-lg); padding:18px; text-align:left; margin-bottom:20px;">
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="color:#64748B; font-size:0.85rem;">Booking Reference:</span>
-          <strong style="color:var(--color-primary); font-size:1.05rem;">#${booking.booking_number}</strong>
+          <strong style="color:var(--color-primary); font-size:1.05rem;">#${esc(booking.booking_number)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="color:#64748B; font-size:0.85rem;">Food Item:</span>
-          <strong>${booking.quantity}x ${booking.listing_name}</strong>
+          <strong>${Number(booking.quantity)}x ${esc(booking.listing_name)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="color:#64748B; font-size:0.85rem;">Amount:</span>
           <strong style="color:${booking.payment_status === 'PAID' ? '#10B981' : 'inherit'};">
-            ₹${parseFloat(booking.total_amount).toFixed(2)} ${booking.payment_status === 'PAID' ? '(PAID)' : ''}
+            ₹${parseFloat(booking.total_amount).toFixed(2)} ${booking.payment_status === 'PAID' ? '(PAID)' : '(UNPAID — Pay at Pickup)'}
           </strong>
         </div>
         ${booking.razorpay_payment_id ? `
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="color:#64748B; font-size:0.85rem;">Payment Reference:</span>
-          <code style="font-size:0.82rem; color:#475569;">${booking.razorpay_payment_id}</code>
+          <code style="font-size:0.82rem; color:#475569;">${esc(booking.razorpay_payment_id)}</code>
         </div>
         ` : ''}
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="color:#64748B; font-size:0.85rem;">Pickup Time:</span>
-          <strong style="color:#2563EB;">${booking.pickup_start} – ${booking.pickup_end}</strong>
+          <strong style="color:#2563EB;">${esc(booking.pickup_start)} – ${esc(booking.pickup_end)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; padding-top:10px; border-top:1px solid #E2E8F0; align-items:center;">
           <span style="color:#64748B; font-size:0.85rem;">Verification PIN:</span>
-          <code style="background:var(--color-primary-light); color:var(--color-primary); padding:4px 10px; border-radius:6px; font-weight:800; font-size:1.1rem;">${booking.pickup_code || '----'}</code>
+          <code style="background:var(--color-primary-light); color:var(--color-primary); padding:4px 10px; border-radius:6px; font-weight:800; font-size:1.1rem;">${esc(booking.pickup_code || '----')}</code>
         </div>
       </div>
 
@@ -1075,13 +1160,14 @@ async function handleConfirmReservation() {
       if (verifyRes.ok && (verifyRes.data.success || verifyRes.data.status === 'already_paid')) {
         renderSuccessConfirmation(verifyRes.data.booking);
       } else {
+        const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
         const errorDesc = verifyRes.data?.error || 'Payment signature verification failed.';
         body.innerHTML = `
           <div style="text-align:center; padding:24px 0;">
             <div style="width:54px; height:54px; background:#FEE2E2; color:#DC2626; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:28px; margin-bottom:12px;">✕</div>
             <h4 style="font-size:1.25rem; font-weight:800; color:#1E293B; margin-bottom:4px;">Payment Verification Failed</h4>
-            <p style="color:#64748B; font-size:0.9rem; margin-bottom:20px;">${errorDesc}</p>
-            <button class="btn btn-primary" onclick="openFoodModalById(${currentModalListing.id})">Retry Payment</button>
+            <p style="color:#64748B; font-size:0.9rem; margin-bottom:20px;">${esc(errorDesc)}</p>
+            <button class="btn btn-primary" onclick="openFoodModalById(${Number(currentModalListing.id)})">Retry Payment</button>
           </div>
         `;
       }
@@ -1119,15 +1205,15 @@ function initRealtimeMarketplace() {
     loadMarketplaceListings();
   });
 
-  // When a booking occurs (atomic inventory decrement)
-  window.Realtime.on('booking_created', (data) => {
-    const cardAvail = document.getElementById(`cardAvail-${data.listing_id}`);
+  // When stock updates on any listing (non-PII public event)
+  function applyStockUpdate(data) {
+    const cardAvail = document.getElementById(`cardAvail-${Number(data.listing_id)}`);
     if (cardAvail) {
-      const remaining = data.quantity_available;
+      const remaining = Number(data.quantity_available);
       if (remaining <= 0 || data.listing_status === 'sold_out') {
         cardAvail.className = 'food-card-availability sold-out';
         cardAvail.innerHTML = '<span class="dot"></span>Sold Out';
-        const btn = document.querySelector(`#foodCard-${data.listing_id} .food-card-btn`);
+        const btn = document.querySelector(`#foodCard-${Number(data.listing_id)} .food-card-btn`);
         if (btn) {
           btn.disabled = true;
           btn.style.opacity = '0.6';
@@ -1138,7 +1224,9 @@ function initRealtimeMarketplace() {
         cardAvail.innerHTML = `<span class="dot"></span>${remaining} left`;
       }
     }
-  });
+  }
+  window.Realtime.on('stock_updated', applyStockUpdate);
+  window.Realtime.on('booking_created', applyStockUpdate);
 
   // When listing is updated
   window.Realtime.on('listing_updated', () => loadMarketplaceListings());
@@ -1221,6 +1309,20 @@ window.requireAuth = requireAuth;
 window.requireAdmin = requireAdmin;
 window.requireRestaurant = requireRestaurant;
 
+async function loadRealImpactStats() {
+  const mealsEl = document.getElementById('liveStatMeals');
+  const kgEl = document.getElementById('liveStatKg');
+  const partnersEl = document.getElementById('liveStatPartners');
+  if (!mealsEl || !window.API) return;
+
+  const res = await window.API.getPublicStats();
+  if (!res.ok || !res.data) return;
+
+  mealsEl.textContent = Number(res.data.meals_rescued || 0).toLocaleString('en-IN');
+  if (kgEl) kgEl.textContent = `${Number(res.data.estimated_kg_saved || 0)} kg`;
+  if (partnersEl) partnersEl.textContent = Number(res.data.active_partners || 0).toLocaleString('en-IN');
+}
+
 // ---- Init ----
 document.addEventListener('DOMContentLoaded', async () => {
   initPasswordToggles();
@@ -1228,6 +1330,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initSignupForm();
   updateAuthUI();
   initMarketplace();
+  loadRealImpactStats();
 
   // ─── Auth persistence: redirect logged-in users away from auth pages ────────
   const isAuthPage = !!document.getElementById('loginPage') || !!document.getElementById('signupPage');

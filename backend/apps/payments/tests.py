@@ -31,6 +31,7 @@ Covers:
 import json
 import hmac
 import hashlib
+import secrets
 from decimal import Decimal
 from unittest.mock import patch, MagicMock
 
@@ -70,10 +71,10 @@ class RazorpayPaymentsTestSuite(TestCase):
     """
 
     def setUp(self):
-        # 1. Create Users
+        # 1. Create Users with randomly generated test passwords (never hardcoded)
         self.customer = User.objects.create_user(
             email="test_customer@tftw.dev",
-            password="CustomerPass123!",
+            password=secrets.token_urlsafe(16),
             first_name="Rohan",
             last_name="Sharma",
             account_type="customer",
@@ -81,21 +82,21 @@ class RazorpayPaymentsTestSuite(TestCase):
         )
         self.other_customer = User.objects.create_user(
             email="other_customer@tftw.dev",
-            password="OtherPass123!",
+            password=secrets.token_urlsafe(16),
             first_name="Pooja",
             last_name="Verma",
             account_type="customer",
         )
         self.partner_user = User.objects.create_user(
             email="bakery_owner@tftw.dev",
-            password="PartnerPass123!",
+            password=secrets.token_urlsafe(16),
             first_name="Chef",
             last_name="Baker",
             account_type="restaurant",
         )
         self.admin_user = User.objects.create_superuser(
             email="admin_super@tftw.dev",
-            password="AdminPass123!",
+            password=secrets.token_urlsafe(16),
             first_name="Admin",
             last_name="Super",
         )

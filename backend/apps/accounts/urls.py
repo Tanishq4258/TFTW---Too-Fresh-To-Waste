@@ -10,6 +10,7 @@ from .views import (
     LoginView,
     LogoutView,
     MeView,
+    PreferencesView,
     TokenRefreshCustomView,
     VerifyEmailView,
     ResendVerificationView,
@@ -25,6 +26,7 @@ urlpatterns = [
     path('login/',          LoginView.as_view(),           name='auth-login'),
     path('logout/',         LogoutView.as_view(),          name='auth-logout'),
     path('me/',             MeView.as_view(),              name='auth-me'),
+    path('preferences/',    PreferencesView.as_view(),     name='auth-preferences'),
     path('token/refresh/',  TokenRefreshCustomView.as_view(), name='auth-token-refresh'),
 
     # ── Email verification ─────────────────────────────────────────────────────

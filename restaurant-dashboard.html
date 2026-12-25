@@ -97,6 +97,9 @@
           <span>🔔 Incoming Orders</span>
           <span class="dash-nav-badge" id="incomingBadge">0</span>
         </a>
+        <a href="#verify" class="dash-nav-item" data-tab="verify">
+          <span>🔐 Verify Pickup Code</span>
+        </a>
         <a href="#listings" class="dash-nav-item" data-tab="listings">
           <span>🥐 Surplus Food Listings</span>
         </a>
@@ -121,15 +124,21 @@
           <h2 id="pageTitle" style="font-size:1.35rem; font-weight:800; color:#1E293B;">Kitchen Overview</h2>
           <span style="font-size:0.82rem; color:#64748B;">Real-time surplus food &amp; order synchronization</span>
         </div>
-        <div style="display:flex; align-items:center; gap:16px;">
-          <span class="live-pulse">Connected to Live Kitchen Feed</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="live-pulse">Live Feed</span>
+          <button class="btn btn-outline btn-sm" id="openSurpriseBoxModalBtn">
+            🎁 Quick Surprise Box
+          </button>
           <button class="btn btn-primary btn-sm" id="openNewListingModalBtn">
-            + Create Surplus Box
+            + Create Listing
           </button>
         </div>
       </header>
 
       <div class="dash-content">
+        <div id="pendingApprovalBanner" style="display:none; background:#FEF3C7; border:1px solid #FCD34D; color:#92400E; padding:14px 18px; border-radius:12px; margin-bottom:20px; font-size:0.9rem;">
+          <strong>⏳ Pending Admin Approval:</strong> Your restaurant profile and FSSAI license number are waiting for admin verification. You can publish listings once approved.
+        </div>
 
         <!-- TAB 1: OVERVIEW -->
         <section id="tab-overview" class="tab-pane">
@@ -184,13 +193,12 @@
                     <th>Qty</th>
                     <th>Amount</th>
                     <th>Pickup Window</th>
-                    <th>Verification PIN</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="overviewOrdersTable">
-                  <tr><td colspan="9" style="text-align:center; padding:30px; color:#888;">Loading orders...</td></tr>
+                  <tr><td colspan="8" style="text-align:center; padding:30px; color:#888;">Loading orders...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -227,16 +235,41 @@
                     <th>Qty</th>
                     <th>Total</th>
                     <th>Pickup Window</th>
-                    <th>PIN</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="allOrdersTable">
-                  <tr><td colspan="10" style="text-align:center; padding:30px; color:#888;">Loading...</td></tr>
+                  <tr><td colspan="9" style="text-align:center; padding:30px; color:#888;">Loading...</td></tr>
                 </tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- TAB 2B: VERIFY PICKUP CODE -->
+        <section id="tab-verify" class="tab-pane" style="display:none;">
+          <div class="data-panel" style="max-width:560px;">
+            <div class="data-panel-header">
+              <div>
+                <h3 style="font-size:1.15rem; font-weight:800; color:#1E293B;">🔐 Verify Customer Pickup Code</h3>
+                <p style="font-size:0.84rem; color:#64748B;">Ask the customer for their 4-digit PIN at handover. Cash orders are marked PAID once verified.</p>
+              </div>
+            </div>
+            <form id="verifyPickupForm" style="padding:24px;">
+              <div class="form-group" style="margin-bottom:16px;">
+                <label class="form-label" for="verifyBookingSelect">Select Order</label>
+                <select id="verifyBookingSelect" class="form-input" required>
+                  <option value="">Choose an active order...</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:16px;">
+                <label class="form-label" for="verifyPickupCodeInput">4-Digit Pickup Code</label>
+                <input type="text" id="verifyPickupCodeInput" class="form-input" maxlength="4" inputmode="numeric" placeholder="e.g. 4829" required style="font-size:1.3rem; letter-spacing:0.25em; font-weight:800; text-align:center;" />
+              </div>
+              <div id="verifyPickupMessage" style="display:none; padding:10px 14px; border-radius:8px; font-size:0.88rem; margin-bottom:14px;"></div>
+              <button type="submit" class="btn btn-primary" id="verifyPickupSubmitBtn" style="width:100%;">Verify Code &amp; Complete Order ✓</button>
+            </form>
           </div>
         </section>
 
@@ -346,9 +379,32 @@
             <input type="text" id="listingImage" class="form-input" style="margin-top:6px;" value="assets/images/bakery_box.jpg" placeholder="Custom Image URL or path" />
           </div>
 
+          <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+            <div class="form-group">
+              <label class="form-label">Dietary Type *</label>
+              <select id="listingDietaryType" class="form-input">
+                <option value="veg">🟢 Vegetarian (Veg)</option>
+                <option value="vegan">🌱 Vegan</option>
+                <option value="egg">🟡 Contains Egg</option>
+                <option value="non_veg">🔴 Non-Vegetarian</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Allergens (comma-separated)</label>
+              <input type="text" id="listingAllergens" class="form-input" placeholder="e.g. gluten, dairy, nuts" />
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:14px;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; font-weight:600; cursor:pointer;">
+              <input type="checkbox" id="listingIsSurpriseBox" />
+              🎁 Mark as Surprise Box
+            </label>
+          </div>
+
           <div class="form-group">
             <label class="form-label">Pickup Instructions</label>
-            <input type="text" id="listingInstructions" class="form-input" value="Show your TFTW order number at the checkout counter." />
+            <input type="text" id="listingInstructions" class="form-input" value="Show your TFTW pickup code at the checkout counter." />
           </div>
         </div>
         <div class="modal-footer">
@@ -359,6 +415,73 @@
     </div>
   </div>
 
+  <!-- ==================== QUICK SURPRISE BOX MODAL ==================== -->
+  <div class="modal-backdrop" id="surpriseBoxModal">
+    <div class="modal-container" style="max-width:480px;">
+      <div class="modal-header">
+        <h3 class="modal-title">🎁 Quick Surprise Box</h3>
+        <button class="modal-close" onclick="closeSurpriseBoxModal()">&times;</button>
+      </div>
+      <form id="surpriseBoxForm">
+        <div class="modal-body">
+          <p style="font-size:0.85rem; color:#64748B; margin:0 0 14px;">Publish surplus food in seconds with sensible defaults.</p>
+          <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+            <div class="form-group">
+              <label class="form-label">Category</label>
+              <select id="sbCategory" class="form-input">
+                <option value="bakery">Bakery</option>
+                <option value="meals">Prepared Meals</option>
+                <option value="desserts">Desserts</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Diet</label>
+              <select id="sbDietary" class="form-input">
+                <option value="veg">🟢 Veg</option>
+                <option value="vegan">🌱 Vegan</option>
+                <option value="egg">🟡 Egg</option>
+                <option value="non_veg">🔴 Non-Veg</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div class="form-group">
+              <label class="form-label">Value (₹)</label>
+              <input type="number" id="sbOrigPrice" class="form-input" value="350" min="1" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Price (₹)</label>
+              <input type="number" id="sbDiscPrice" class="form-input" value="129" min="1" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Qty</label>
+              <input type="number" id="sbQty" class="form-input" value="3" min="1" required />
+            </div>
+          </div>
+          <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+            <div class="form-group">
+              <label class="form-label">Pickup Start</label>
+              <input type="text" id="sbPickupStart" class="form-input" value="7:30 PM" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Pickup End</label>
+              <input type="text" id="sbPickupEnd" class="form-input" value="9:00 PM" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Allergens (optional)</label>
+            <input type="text" id="sbAllergens" class="form-input" placeholder="e.g. gluten, dairy, nuts" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeSurpriseBoxModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveSurpriseBoxBtn">Publish Surprise Box 🎁</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/realtime.js"></script>
@@ -390,6 +513,10 @@
         currentRestaurant = profRes.data;
         document.getElementById('partnerName').textContent = currentRestaurant.business_name;
         document.getElementById('partnerEmail').textContent = currentRestaurant.city + ' · ' + (currentRestaurant.phone || user.email);
+        const pendingBanner = document.getElementById('pendingApprovalBanner');
+        if (pendingBanner) {
+          pendingBanner.style.display = currentRestaurant.status !== 'active' ? 'block' : 'none';
+        }
       }
 
       await Promise.all([loadListings(), loadBookings()]);
@@ -421,23 +548,27 @@
         return;
       }
 
+      const esc = window.escapeHtml;
+      const safeImg = window.safeUrl;
+
       tbody.innerHTML = restaurantListings.map(l => {
+        const lId = Number(l.id);
         const statusBadge = l.status === 'active' ? '<span class="badge badge-active">Active</span>' :
                             l.status === 'sold_out' ? '<span class="badge badge-sold-out">Sold Out</span>' :
                             '<span class="badge badge-inactive">Inactive</span>';
 
         return `
           <tr>
-            <td><img src="${l.image}" alt="" style="width:48px; height:48px; border-radius:8px; object-fit:cover;" onerror="this.src='assets/images/bakery_box.jpg'"/></td>
-            <td><strong>${l.name}</strong><br/><span style="font-size:0.75rem; color:#888;">${l.description.slice(0, 45)}...</span></td>
-            <td><span style="text-transform:capitalize;">${l.category}</span></td>
+            <td><img src="${safeImg(l.image)}" alt="" style="width:48px; height:48px; border-radius:8px; object-fit:cover;" onerror="this.src='assets/images/bakery_box.jpg'"/></td>
+            <td><strong>${esc(l.name)}</strong><br/><span style="font-size:0.75rem; color:#888;">${esc(String(l.description || '').slice(0, 45))}...</span></td>
+            <td><span style="text-transform:capitalize;">${esc(l.category)}</span></td>
             <td><span style="text-decoration:line-through; color:#999;">₹${parseFloat(l.original_price).toFixed(2)}</span></td>
             <td><strong style="color:var(--color-primary);">₹${parseFloat(l.discounted_price).toFixed(2)}</strong></td>
-            <td><strong>${l.quantity_available}</strong> / ${l.quantity}</td>
-            <td>${l.pickup_start} – ${l.pickup_end}</td>
+            <td><strong>${Number(l.quantity_available)}</strong> / ${Number(l.quantity)}</td>
+            <td>${esc(l.pickup_start)} – ${esc(l.pickup_end)}</td>
             <td>${statusBadge}</td>
             <td>
-              <button class="order-action-btn ${l.status === 'active' ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleListingStatus(${l.id}, '${l.status === 'active' ? 'inactive' : 'active'}')">
+              <button class="order-action-btn ${l.status === 'active' ? 'btn-cancel' : 'btn-confirm'}" onclick="toggleListingStatus(${lId}, '${l.status === 'active' ? 'inactive' : 'active'}')">
                 ${l.status === 'active' ? 'Deactivate' : 'Activate'}
               </button>
             </td>
@@ -465,7 +596,10 @@
         return;
       }
 
-      const rowsHtml = restaurantBookings.map(b => {
+      const esc = window.escapeHtml;
+
+      const buildRow = (b, includeContact) => {
+        const bId = Number(b.id);
         const badgeClass = b.status === 'CONFIRMED' ? 'badge-confirmed' :
                            b.status === 'READY_FOR_PICKUP' ? 'badge-ready' :
                            b.status === 'COMPLETED' ? 'badge-completed' :
@@ -473,13 +607,13 @@
 
         let actionBtns = '';
         if (b.status === 'PENDING') {
-          actionBtns = `<button class="order-action-btn btn-confirm" onclick="updateOrderStatus(${b.id}, 'CONFIRMED')">Confirm</button>
-                        <button class="order-action-btn btn-cancel" onclick="updateOrderStatus(${b.id}, 'CANCELLED')">Cancel</button>`;
+          actionBtns = `<button class="order-action-btn btn-confirm" onclick="updateOrderStatus(${bId}, 'CONFIRMED')">Confirm</button>
+                        <button class="order-action-btn btn-cancel" onclick="updateOrderStatus(${bId}, 'CANCELLED')">Cancel</button>`;
         } else if (b.status === 'CONFIRMED') {
-          actionBtns = `<button class="order-action-btn btn-ready" onclick="updateOrderStatus(${b.id}, 'READY_FOR_PICKUP')">Ready for Pickup</button>
-                        <button class="order-action-btn btn-cancel" onclick="updateOrderStatus(${b.id}, 'CANCELLED')">Cancel</button>`;
+          actionBtns = `<button class="order-action-btn btn-ready" onclick="updateOrderStatus(${bId}, 'READY_FOR_PICKUP')">Ready for Pickup</button>
+                        <button class="order-action-btn btn-cancel" onclick="updateOrderStatus(${bId}, 'CANCELLED')">Cancel</button>`;
         } else if (b.status === 'READY_FOR_PICKUP') {
-          actionBtns = `<button class="order-action-btn btn-complete" onclick="updateOrderStatus(${b.id}, 'COMPLETED')">Mark Collected ✓</button>`;
+          actionBtns = `<button class="order-action-btn btn-complete" onclick="openVerifyForOrder(${bId})">Verify PIN &amp; Complete</button>`;
         } else {
           actionBtns = `<span style="font-size:0.75rem; color:#888;">No actions</span>`;
         }
@@ -489,29 +623,48 @@
           ? `<span style="display:inline-block; font-size:10px; background:#D1FAE5; color:#065F46; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:4px;">PAID ✓</span>`
           : b.payment_status === 'REFUNDED'
           ? `<span style="display:inline-block; font-size:10px; background:#FEE2E2; color:#991B1B; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:4px;">REFUNDED</span>`
-          : `<span style="display:inline-block; font-size:10px; background:#FEF3C7; color:#92400E; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:4px;">${b.payment_status || 'PENDING'}</span>`;
+          : `<span style="display:inline-block; font-size:10px; background:#FEF3C7; color:#92400E; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:4px;">${esc(b.payment_method === 'CASH_ON_PICKUP' ? 'CASH DUE' : (b.payment_status || 'PENDING'))}</span>`;
 
         return `
           <tr>
-            <td><strong>#${b.booking_number}</strong></td>
-            <td>${b.customer_name || 'Customer'}</td>
-            <td>${b.customer_phone || b.customer_email || '—'}</td>
-            <td>${b.listing_name}</td>
-            <td><strong>${b.quantity}</strong></td>
+            <td><strong>#${esc(b.booking_number)}</strong></td>
+            <td>${esc(b.customer_name || 'Customer')}</td>
+            ${includeContact ? `<td>${esc(b.customer_phone || '—')}</td>` : ''}
+            <td>${esc(b.listing_name)}</td>
+            <td><strong>${Number(b.quantity)}</strong></td>
             <td>
               <strong>₹${parseFloat(b.total_amount).toFixed(2)}</strong>
               ${payTag}
             </td>
-            <td>${b.pickup_start} – ${b.pickup_end}</td>
-            <td><code style="background:#FFF0F2; color:#FF788D; padding:2px 6px; border-radius:4px; font-weight:800;">${b.pickup_code || '----'}</code></td>
-            <td><span class="badge ${badgeClass}">${b.status.replace(/_/g, ' ')}</span></td>
+            <td>${esc(b.pickup_start)} – ${esc(b.pickup_end)}</td>
+            <td><span class="badge ${badgeClass}">${esc(String(b.status || '').replace(/_/g, ' '))}</span></td>
             <td><div style="display:flex; gap:6px;">${actionBtns}</div></td>
           </tr>
         `;
-      }).join('');
+      };
 
-      overviewTbody.innerHTML = rowsHtml;
-      allTbody.innerHTML = rowsHtml;
+      overviewTbody.innerHTML = restaurantBookings.map(b => buildRow(b, false)).join('');
+      allTbody.innerHTML = restaurantBookings.map(b => buildRow(b, true)).join('');
+
+      // Populate Verify Pickup dropdown (only non-completed, non-cancelled orders)
+      const select = document.getElementById('verifyBookingSelect');
+      if (select) {
+        const activeOrders = restaurantBookings.filter(b => b.status === 'CONFIRMED' || b.status === 'READY_FOR_PICKUP');
+        const prev = select.value;
+        select.innerHTML = `<option value="">Choose an active order...</option>` + activeOrders.map(b => {
+          const payNote = b.payment_method === 'CASH_ON_PICKUP' && b.payment_status !== 'PAID' ? ' [Collect Cash]' : ' [Paid]';
+          return `<option value="${Number(b.id)}">#${esc(b.booking_number)} — ${esc(b.customer_name || 'Customer')} (${Number(b.quantity)}x ${esc(b.listing_name)})${payNote}</option>`;
+        }).join('');
+        if (prev) select.value = prev;
+      }
+    }
+
+    function openVerifyForOrder(bookingId) {
+      switchTab('verify');
+      const select = document.getElementById('verifyBookingSelect');
+      if (select) select.value = String(bookingId);
+      const input = document.getElementById('verifyPickupCodeInput');
+      if (input) { input.value = ''; input.focus(); }
     }
 
     async function updateOrderStatus(id, newStatus) {
@@ -552,7 +705,72 @@
     function closeCreateListingModal() {
       document.getElementById('createListingModal').classList.remove('open');
     }
+    function openSurpriseBoxModal() {
+      document.getElementById('surpriseBoxModal').classList.add('open');
+    }
+    function closeSurpriseBoxModal() {
+      document.getElementById('surpriseBoxModal').classList.remove('open');
+    }
     document.getElementById('openNewListingModalBtn').addEventListener('click', openCreateListingModal);
+    document.getElementById('openSurpriseBoxModalBtn').addEventListener('click', openSurpriseBoxModal);
+
+    // Quick Surprise Box submit
+    document.getElementById('surpriseBoxForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveSurpriseBoxBtn');
+      btn.disabled = true;
+      btn.textContent = 'Publishing...';
+      const res = await API.createSurpriseBox({
+        category: document.getElementById('sbCategory').value,
+        dietary_type: document.getElementById('sbDietary').value,
+        original_price: parseFloat(document.getElementById('sbOrigPrice').value),
+        discounted_price: parseFloat(document.getElementById('sbDiscPrice').value),
+        quantity: parseInt(document.getElementById('sbQty').value, 10),
+        pickup_start: document.getElementById('sbPickupStart').value.trim(),
+        pickup_end: document.getElementById('sbPickupEnd').value.trim(),
+        allergens: document.getElementById('sbAllergens').value.trim(),
+      });
+      btn.disabled = false;
+      btn.textContent = 'Publish Surprise Box 🎁';
+      if (res.ok) {
+        Realtime.notify('Surprise Box Live!', 'Your Surprise Box is now visible on the marketplace.', 'success');
+        closeSurpriseBoxModal();
+        await loadListings();
+      } else {
+        alert(res.data?.error || JSON.stringify(res.data));
+      }
+    });
+
+    // Verify Pickup Code submit
+    document.getElementById('verifyPickupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const bookingId = document.getElementById('verifyBookingSelect').value;
+      const code = document.getElementById('verifyPickupCodeInput').value.trim();
+      const msgEl = document.getElementById('verifyPickupMessage');
+      const btn = document.getElementById('verifyPickupSubmitBtn');
+      if (!bookingId || !code) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      msgEl.style.display = 'none';
+
+      const res = await API.verifyPickup(bookingId, code);
+      btn.disabled = false;
+      btn.textContent = 'Verify Code & Complete Order ✓';
+
+      msgEl.style.display = 'block';
+      if (res.ok) {
+        msgEl.style.background = '#D1FAE5';
+        msgEl.style.color = '#065F46';
+        msgEl.textContent = '✓ Pickup code verified! Order marked completed.';
+        document.getElementById('verifyPickupCodeInput').value = '';
+        await loadBookings();
+      } else {
+        msgEl.style.background = '#FEE2E2';
+        msgEl.style.color = '#991B1B';
+        msgEl.textContent = res.data?.error || 'Verification failed.';
+      }
+    });
 
     // Form submit
     document.getElementById('createListingForm').addEventListener('submit', async (e) => {
@@ -565,6 +783,9 @@
         name: document.getElementById('listingName').value,
         description: document.getElementById('listingDesc').value,
         category: document.getElementById('listingCategory').value,
+        dietary_type: document.getElementById('listingDietaryType').value,
+        allergens: document.getElementById('listingAllergens').value.trim(),
+        is_surprise_box: document.getElementById('listingIsSurpriseBox').checked,
         quantity: parseInt(document.getElementById('listingQty').value),
         quantity_available: parseInt(document.getElementById('listingQty').value),
         original_price: parseFloat(document.getElementById('listingOrigPrice').value),
@@ -604,6 +825,7 @@
       const titleMap = {
         overview: 'Kitchen Overview',
         bookings: 'Incoming Orders',
+        verify: 'Verify Pickup Code',
         listings: 'Surplus Food Listings',
       };
       document.getElementById('pageTitle').textContent = titleMap[tabId] || 'Dashboard';
@@ -619,8 +841,8 @@
     // ─── Realtime Event Listeners ───
     Realtime.on('booking_created', (data) => {
       // Check if this booking is for this restaurant
-      if (currentRestaurant && data.restaurant_id === currentRestaurant.id) {
-        Realtime.notify('🚨 New Order Received!', `Order #${data.booking.booking_number}: ${data.customer_name} reserved ${data.booking.quantity}x ${data.booking.listing_name}!`, 'success', true);
+      if (currentRestaurant && data.restaurant_id === currentRestaurant.id && data.booking) {
+        Realtime.notify('🚨 New Order Received!', `Order #${data.booking.booking_number}: ${data.booking.customer_name || 'Customer'} reserved ${data.booking.quantity}x ${data.booking.listing_name}!`, 'success', true);
         loadBookings();
         loadListings();
       }

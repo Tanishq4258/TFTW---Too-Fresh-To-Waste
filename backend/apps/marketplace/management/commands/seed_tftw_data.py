@@ -1,14 +1,22 @@
 """
-Management command to seed realistic TFTW data:
-  - Admin account
-  - Restaurant partners & profiles
-  - Surplus food listings
-  - Test customer account
-  - Sample bookings
+Management command to seed sample TFTW data for LOCAL DEVELOPMENT ONLY.
+
+Safety guarantees:
+  - Refuses to run when DEBUG is False (production protection).
+  - Never uses hardcoded passwords.
+  - Never resets the password of an existing user or admin account.
+
+Optional environment variables for new demo accounts:
+  SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD
+  SEED_CUSTOMER_EMAIL / SEED_CUSTOMER_PASSWORD
+  SEED_PARTNER_PASSWORD
 """
 
+import os
+import secrets
 from decimal import Decimal
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
 from apps.marketplace.models import Restaurant, FoodListing, Booking, Notification
 
@@ -16,48 +24,67 @@ User = get_user_model()
 
 
 class Command(BaseCommand):
-    help = "Seeds initial TFTW database records for dev and testing."
+    help = "Seeds sample TFTW records for local development only (blocked when DEBUG=False)."
 
     def handle(self, *args, **options):
-        self.stdout.write("Seeding TFTW database...")
+        if not settings.DEBUG:
+            raise CommandError(
+                "Refusing to run seed_tftw_data when DEBUG is False. "
+                "Demo data must never be seeded in production."
+            )
 
-        # 1. Admin account
-        admin_user, created = User.objects.get_or_create(
-            email='admin@tftw.dev',
-            defaults={
-                'first_name': 'TFTW',
-                'last_name': 'Administrator',
-                'account_type': 'admin',
-                'phone': '+91 99999 00001',
-                'is_staff': True,
-                'is_superuser': True,
-            }
-        )
-        admin_user.set_password('AdminPass123!')
-        admin_user.account_type = 'admin'
-        admin_user.is_staff = True
-        admin_user.is_superuser = True
-        admin_user.save()
-        self.stdout.write(f"Admin: admin@tftw.dev / AdminPass123! (created={created})")
+        self.stdout.write("Seeding TFTW development database...")
 
-        # 2. Test Customer
-        customer_user, _ = User.objects.get_or_create(
-            email='customer@tftw.dev',
+        # 1. Optional dev admin account (NEVER overwrites an existing admin's password)
+        admin_email = os.getenv('SEED_ADMIN_EMAIL', '').strip().lower()
+        admin_password = os.getenv('SEED_ADMIN_PASSWORD', '').strip()
+        if admin_email:
+            admin_user, created = User.objects.get_or_create(
+                email=admin_email,
+                defaults={
+                    'first_name': 'TFTW',
+                    'last_name': 'Administrator',
+                    'account_type': 'admin',
+                    'phone': '',
+                    'email_verified': True,
+                    'is_staff': True,
+                    'is_superuser': True,
+                }
+            )
+            if created:
+                admin_user.set_password(admin_password or secrets.token_urlsafe(24))
+                admin_user.save(update_fields=['password'])
+                self.stdout.write(f"Created dev admin account: {admin_email}")
+            else:
+                self.stdout.write(f"Dev admin already exists (password left untouched): {admin_email}")
+        else:
+            self.stdout.write("Skipping admin seed (set SEED_ADMIN_EMAIL to create one, or use createsuperuser).")
+
+        # 2. Test Customer (NEVER overwrites an existing user's password)
+        customer_email = os.getenv('SEED_CUSTOMER_EMAIL', 'customer@tftw.local').strip().lower()
+        customer_password = os.getenv('SEED_CUSTOMER_PASSWORD', '').strip()
+        customer_user, created = User.objects.get_or_create(
+            email=customer_email,
             defaults={
                 'first_name': 'Aarav',
                 'last_name': 'Sharma',
                 'account_type': 'customer',
                 'phone': '+91 98888 12345',
+                'email_verified': True,
             }
         )
-        customer_user.set_password('Customer123!')
-        customer_user.save()
-        self.stdout.write("Customer: customer@tftw.dev / Customer123!")
+        if created:
+            customer_user.set_password(customer_password or secrets.token_urlsafe(18))
+            customer_user.save(update_fields=['password'])
+            self.stdout.write(f"Created dev customer: {customer_email}")
+        else:
+            self.stdout.write(f"Dev customer already exists (password left untouched): {customer_email}")
 
-        # 3. Restaurant Partners
+        # 3. Restaurant Partners (NEVER overwrites an existing user's password)
+        partner_password = os.getenv('SEED_PARTNER_PASSWORD', '').strip()
         partners_data = [
             {
-                'email': 'morningoven@tftw.dev',
+                'email': 'morningoven@tftw.local',
                 'first_name': 'Priya',
                 'last_name': 'Sharma',
                 'business_name': 'The Morning Oven',
@@ -67,9 +94,11 @@ class Command(BaseCommand):
                 'city': 'Chandigarh',
                 'phone': '+91 98140 11223',
                 'banner_image': 'assets/images/bakery_box.jpg',
+                'latitude': Decimal('30.739800'),
+                'longitude': Decimal('76.782700'),
             },
             {
-                'email': 'brewandbite@tftw.dev',
+                'email': 'brewandbite@tftw.local',
                 'first_name': 'Rohan',
                 'last_name': 'Verma',
                 'business_name': 'Brew & Bite Café',
@@ -79,9 +108,11 @@ class Command(BaseCommand):
                 'city': 'Chandigarh',
                 'phone': '+91 98720 33445',
                 'banner_image': 'assets/images/cafe_box.jpg',
+                'latitude': Decimal('30.722900'),
+                'longitude': Decimal('76.760400'),
             },
             {
-                'email': 'sweetspot@tftw.dev',
+                'email': 'sweetspot@tftw.local',
                 'first_name': 'Ananya',
                 'last_name': 'Mehta',
                 'business_name': 'Sweet Spot Patisserie',
@@ -91,23 +122,29 @@ class Command(BaseCommand):
                 'city': 'Chandigarh',
                 'phone': '+91 98880 55667',
                 'banner_image': 'assets/images/dessert_box.jpg',
+                'latitude': Decimal('30.733300'),
+                'longitude': Decimal('76.779400'),
             },
         ]
 
         restaurants = {}
         for p in partners_data:
-            user, _ = User.objects.get_or_create(
+            user, u_created = User.objects.get_or_create(
                 email=p['email'],
                 defaults={
                     'first_name': p['first_name'],
                     'last_name': p['last_name'],
                     'account_type': 'restaurant',
                     'phone': p['phone'],
+                    'email_verified': True,
                 }
             )
-            user.set_password('Partner123!')
-            user.account_type = 'restaurant'
-            user.save()
+            if u_created:
+                user.set_password(partner_password or secrets.token_urlsafe(18))
+                user.save(update_fields=['password'])
+                self.stdout.write(f"Created dev restaurant partner: {p['email']} ({p['business_name']})")
+            else:
+                self.stdout.write(f"Partner already exists (password left untouched): {p['email']}")
 
             rest, _ = Restaurant.objects.get_or_create(
                 owner=user,
@@ -119,11 +156,12 @@ class Command(BaseCommand):
                     'city': p['city'],
                     'phone': p['phone'],
                     'banner_image': p['banner_image'],
+                    'latitude': p['latitude'],
+                    'longitude': p['longitude'],
                     'status': 'active',
                 }
             )
             restaurants[p['business_name']] = rest
-            self.stdout.write(f"Restaurant partner: {p['email']} / Partner123! ({p['business_name']})")
 
         # 4. Food Listings
         listings_data = [
@@ -198,7 +236,7 @@ class Command(BaseCommand):
             )
             created_listings.append(listing)
 
-        # 5. Create 1 sample booking for customer
+        # 5. Create 1 sample booking for dev customer (with random pickup code)
         if created_listings:
             first_listing = created_listings[0]
             booking, _ = Booking.objects.get_or_create(
@@ -211,11 +249,11 @@ class Command(BaseCommand):
                     'unit_price': first_listing.discounted_price,
                     'total_amount': first_listing.discounted_price,
                     'status': 'CONFIRMED',
-                    'payment_status': 'PAYMENT_SUCCESS',
-                    'payment_method': 'UPI',
+                    'payment_status': 'PAYMENT_PENDING',
+                    'payment_method': 'CASH_ON_PICKUP',
                     'pickup_start': first_listing.pickup_start,
                     'pickup_end': first_listing.pickup_end,
-                    'pickup_code': '5812',
+                    'pickup_code': str(secrets.randbelow(9000) + 1000),
                 }
             )
             Notification.objects.get_or_create(
@@ -228,4 +266,4 @@ class Command(BaseCommand):
                 }
             )
 
-        self.stdout.write(self.style.SUCCESS("TFTW database successfully seeded with live realistic data!"))
+        self.stdout.write(self.style.SUCCESS("TFTW dev database seeded safely."))

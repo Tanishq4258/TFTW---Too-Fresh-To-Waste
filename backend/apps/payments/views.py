@@ -6,10 +6,11 @@ idempotent webhook processing, customer retry, and admin refunds.
 
 import json
 import logging
-import random
+import secrets
 from decimal import Decimal
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q, Sum, Count, F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.views import APIView
@@ -31,6 +32,8 @@ from .services import (
     verify_razorpay_webhook_signature,
     fetch_razorpay_payment,
     create_razorpay_refund,
+    build_route_transfers,
+    is_mock_mode,
     RazorpayConfigError,
     RazorpayServiceError,
 )
@@ -38,7 +41,7 @@ from .pricing import calculate_and_validate_order_price, PricingValidationError
 from apps.marketplace.models import FoodListing, Booking, Notification
 from apps.marketplace.serializers import BookingSerializer
 from apps.marketplace.permissions import IsAdminRole
-from apps.marketplace.realtime import broadcast_marketplace_event
+from apps.marketplace.realtime import broadcast_marketplace_event, send_booking_event
 
 logger = logging.getLogger('payments')
 
@@ -56,7 +59,10 @@ class PaymentConfigView(APIView):
         return Response({
             "key_id": key_id,
             "currency": getattr(settings, 'RAZORPAY_CURRENCY', 'INR'),
-            "is_configured": bool(key_id and getattr(settings, 'RAZORPAY_KEY_SECRET', '')),
+            "is_configured": bool(is_mock_mode() or (key_id and getattr(settings, 'RAZORPAY_KEY_SECRET', ''))),
+            "mock_mode": is_mock_mode(),
+            "commission_percent": str(getattr(settings, 'PLATFORM_COMMISSION_PERCENT', Decimal('15'))),
+            "route_enabled": bool(getattr(settings, 'RAZORPAY_ROUTE_ENABLED', False)),
         }, status=status.HTTP_200_OK)
 
 
@@ -103,10 +109,10 @@ class CreatePaymentOrderView(APIView):
                     listing.status = 'sold_out'
                 listing.save(update_fields=['quantity_available', 'status', 'updated_at'])
 
-                # 4. Generate 4-digit verification PIN for counter pickup
-                pickup_code = f"{random.randint(1000, 9999)}"
+                # 4. Generate cryptographically secure 4-digit verification PIN for counter pickup
+                pickup_code = f"{secrets.randbelow(9000) + 1000}"
 
-                # 5. Create Booking in PENDING status
+                # 5. Create Booking in PENDING status with server-calculated commission split
                 booking = Booking.objects.create(
                     customer=user,
                     restaurant=listing.restaurant,
@@ -114,6 +120,9 @@ class CreatePaymentOrderView(APIView):
                     quantity=quantity,
                     unit_price=unit_price,
                     total_amount=total_amount,
+                    commission_rate=pricing['commission_rate'],
+                    commission_amount=pricing['commission_amount'],
+                    restaurant_payout_amount=pricing['restaurant_payout_amount'],
                     status='PENDING',
                     payment_status='PAYMENT_PENDING',
                     payment_method='Razorpay',
@@ -123,7 +132,12 @@ class CreatePaymentOrderView(APIView):
                     notes=notes,
                 )
 
-                # 6. Create Razorpay Order server-side
+                # 6. Prepare optional Razorpay Route transfer split & create order server-side
+                transfers = build_route_transfers(
+                    listing.restaurant,
+                    pricing['payout_paise'],
+                    booking.booking_number,
+                )
                 try:
                     razorpay_order = create_razorpay_order(
                         amount_paise=amount_paise,
@@ -135,7 +149,10 @@ class CreatePaymentOrderView(APIView):
                             "customer_email": user.email,
                             "listing_id": listing.id,
                             "listing_name": listing.name,
-                        }
+                            "commission_amount": str(pricing['commission_amount']),
+                            "restaurant_payout_amount": str(pricing['restaurant_payout_amount']),
+                        },
+                        transfers=transfers,
                     )
                 except RazorpayConfigError as cfg_err:
                     # Rollback transaction automatically
@@ -150,13 +167,17 @@ class CreatePaymentOrderView(APIView):
                 booking.razorpay_order_id = razorpay_order_id
                 booking.save(update_fields=['razorpay_order_id', 'updated_at'])
 
-                # 8. Create Payment record for transaction tracking
+                # 8. Create Payment record for transaction tracking & commission ledger
                 payment = Payment.objects.create(
                     booking=booking,
                     customer=user,
                     razorpay_order_id=razorpay_order_id,
                     amount=total_amount,
-                    currency=pricing.get('currency', 'INR') if isinstance(pricing, dict) and 'currency' in pricing else 'INR',
+                    currency=getattr(settings, 'RAZORPAY_CURRENCY', 'INR'),
+                    commission_rate=pricing['commission_rate'],
+                    commission_amount=pricing['commission_amount'],
+                    restaurant_payout_amount=pricing['restaurant_payout_amount'],
+                    transfer_status='pending_transfer' if transfers else 'not_configured',
                     status='PAYMENT_PENDING',
                 )
 
@@ -312,19 +333,10 @@ class VerifyPaymentView(APIView):
                 related_booking=booking,
             )
 
-        booking_data = BookingSerializer(booking).data
+        booking_data = BookingSerializer(booking, context={'request': request}).data
 
-        # Broadcast real-time event to Customer, Restaurant, and Admin dashboards
-        broadcast_marketplace_event("booking_created", {
-            "booking": booking_data,
-            "listing_id": booking.listing.id,
-            "quantity_available": booking.listing.quantity_available,
-            "listing_status": booking.listing.status,
-            "restaurant_id": booking.restaurant.id,
-            "customer_name": booking.customer.get_full_name(),
-            "total_amount": str(booking.total_amount),
-            "payment_status": "PAID",
-        })
+        # Send role-scoped real-time events (never leaks pickup_code or emails publicly)
+        send_booking_event("booking_created", booking)
 
         return Response({
             "success": True,
@@ -544,12 +556,7 @@ class RazorpayWebhookView(APIView):
                                 related_booking=booking,
                             )
 
-                            broadcast_marketplace_event("booking_status_changed", {
-                                "booking": BookingSerializer(booking).data,
-                                "listing_id": booking.listing.id,
-                                "quantity_available": booking.listing.quantity_available,
-                                "new_status": "CONFIRMED",
-                            })
+                            send_booking_event("booking_status_changed", booking)
 
             elif event_type == 'payment.failed':
                 payment_entity = payload.get('payment', {}).get('entity', {})
@@ -693,13 +700,8 @@ class AdminRefundView(APIView):
                 related_booking=booking,
             )
 
-        # Broadcast update
-        broadcast_marketplace_event("booking_status_changed", {
-            "booking": BookingSerializer(booking).data,
-            "listing_id": booking.listing.id,
-            "quantity_available": booking.listing.quantity_available,
-            "new_status": "CANCELLED",
-        })
+        # Send role-scoped real-time update
+        send_booking_event("booking_status_changed", booking)
 
         return Response({
             "success": True,
@@ -726,10 +728,10 @@ class AdminPaymentsListView(APIView):
         search = request.query_params.get('search')
         if search:
             qs = qs.filter(
-                models.Q(razorpay_order_id__icontains=search) |
-                models.Q(razorpay_payment_id__icontains=search) |
-                models.Q(booking__booking_number__icontains=search) |
-                models.Q(customer__email__icontains=search)
+                Q(razorpay_order_id__icontains=search) |
+                Q(razorpay_payment_id__icontains=search) |
+                Q(booking__booking_number__icontains=search) |
+                Q(customer__email__icontains=search)
             )
 
         serializer = PaymentDetailSerializer(qs[:100], many=True)

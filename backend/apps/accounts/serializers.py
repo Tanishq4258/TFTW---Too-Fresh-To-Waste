@@ -22,6 +22,11 @@ class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     confirm_password = serializers.CharField(write_only=True)
     phone = serializers.CharField(required=False, allow_blank=True, default='')
+    fssai_number = serializers.CharField(required=False, allow_blank=True, default='')
+    business_name = serializers.CharField(required=False, allow_blank=True, default='')
+    address = serializers.CharField(required=False, allow_blank=True, default='')
+    city = serializers.CharField(required=False, allow_blank=True, default='')
+    whatsapp_opt_in = serializers.BooleanField(required=False, default=False)
     account_type = serializers.ChoiceField(
         choices=['customer', 'business', 'restaurant'],  # admin NOT allowed via signup
         default='customer',
@@ -29,7 +34,11 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('first_name', 'last_name', 'email', 'password', 'confirm_password', 'account_type', 'phone')
+        fields = (
+            'first_name', 'last_name', 'email', 'password', 'confirm_password',
+            'account_type', 'phone', 'fssai_number', 'business_name', 'address', 'city',
+            'whatsapp_opt_in',
+        )
 
     def validate_email(self, value):
         email = value.lower().strip()
@@ -46,10 +55,29 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs['confirm_password']:
             raise serializers.ValidationError({'confirm_password': 'Passwords do not match.'})
+
+        # Business/restaurant partners must submit a valid 14-digit FSSAI number
+        account_type = attrs.get('account_type', 'customer')
+        fssai = (attrs.get('fssai_number') or '').strip()
+        if account_type in ('business', 'restaurant'):
+            if not (fssai.isdigit() and len(fssai) == 14):
+                raise serializers.ValidationError({
+                    'fssai_number': 'A valid 14-digit FSSAI license number is required for food partners.'
+                })
+        elif fssai and not (fssai.isdigit() and len(fssai) == 14):
+            raise serializers.ValidationError({
+                'fssai_number': 'FSSAI number must be exactly 14 digits.'
+            })
+        attrs['fssai_number'] = fssai
         return attrs
 
     def create(self, validated_data):
         validated_data.pop('confirm_password')
+        fssai_number = validated_data.pop('fssai_number', '').strip()
+        business_name = validated_data.pop('business_name', '').strip()
+        address = validated_data.pop('address', '').strip()
+        city = validated_data.pop('city', '').strip()
+        whatsapp_opt_in = bool(validated_data.pop('whatsapp_opt_in', False))
         account_type = validated_data.get('account_type', 'customer')
         # Normalize 'business' to 'restaurant'
         if account_type == 'business':
@@ -61,24 +89,28 @@ class RegisterSerializer(serializers.ModelSerializer):
             first_name=validated_data['first_name'],
             last_name=validated_data['last_name'],
             phone=validated_data.get('phone', ''),
+            whatsapp_opt_in=whatsapp_opt_in,
+            whatsapp_phone=validated_data.get('phone', '') if whatsapp_opt_in else '',
             account_type=account_type,
             email_verified=False,  # Must verify via email
         )
 
-        # If restaurant, auto-create their initial Restaurant profile
+        # If restaurant, auto-create their initial Restaurant profile as 'pending'
         if account_type == 'restaurant':
             from apps.marketplace.models import Restaurant
             Restaurant.objects.get_or_create(
                 owner=user,
                 defaults={
-                    'business_name': f"{user.first_name}'s Food Partner",
+                    'business_name': business_name or f"{user.first_name}'s Food Partner",
                     'description': 'Local food partner fighting food waste.',
                     'category': 'Bakery & Cafe',
-                    'address': 'Main Market',
-                    'city': 'Chandigarh',
-                    'phone': user.phone or '+91 98765 43210',
+                    'address': address or 'Pending address',
+                    'city': city or 'Chandigarh',
+                    'phone': user.phone or '',
                     'banner_image': 'assets/images/hero_food.jpg',
-                    'status': 'active',
+                    'fssai_number': fssai_number,
+                    'fssai_verified': False,
+                    'status': 'pending',
                 }
             )
 
@@ -131,6 +163,8 @@ class UserSerializer(serializers.ModelSerializer):
             'is_staff',
             'is_superuser',
             'email_verified',
+            'whatsapp_opt_in',
+            'whatsapp_phone',
             'restaurant_id',
             'date_joined',
             'last_login',

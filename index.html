@@ -104,14 +104,8 @@
           </div>
 
           <div class="hero-social-proof">
-            <div class="hero-avatars" aria-hidden="true">
-              <div class="hero-avatar">AR</div>
-              <div class="hero-avatar">MK</div>
-              <div class="hero-avatar">PS</div>
-              <div class="hero-avatar">TG</div>
-            </div>
             <p class="hero-social-text">
-              <strong>2,400+ meals</strong> rescued this month
+              Save up to <strong>70% off</strong> fresh surplus food from local cafes and bakeries
             </p>
           </div>
         </div>
@@ -152,9 +146,9 @@
           <div class="float-card float-card-3">
             <div class="float-card-icon amber">♻️</div>
             <div class="float-card-info">
-              <div class="label">Meals Rescued</div>
-              <div class="value">12,450+</div>
-              <div class="sub">and counting!</div>
+              <div class="label">Fresh Daily</div>
+              <div class="value">Up to 70% off</div>
+              <div class="sub">Local pickup</div>
             </div>
           </div>
         </div>
@@ -196,10 +190,19 @@
         <!-- Live Indicator & Sort Bar -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; flex-wrap:wrap; gap:12px;">
           <span class="live-pulse">Live Surplus Inventory</span>
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <label for="dietaryFilterSelect" style="font-size:0.85rem; font-weight:600; color:var(--color-text-secondary);">Diet:</label>
+            <select id="dietaryFilterSelect" class="form-input" style="padding:6px 12px; font-size:0.85rem; border-radius:var(--radius-full); width:auto;">
+              <option value="all">All Diets</option>
+              <option value="veg">🟢 Veg</option>
+              <option value="vegan">🌱 Vegan</option>
+              <option value="egg">🟡 Contains Egg</option>
+              <option value="non_veg">🔴 Non-Veg</option>
+            </select>
             <label for="priceSortSelect" style="font-size:0.85rem; font-weight:600; color:var(--color-text-secondary);">Sort:</label>
             <select id="priceSortSelect" class="form-input" style="padding:6px 12px; font-size:0.85rem; border-radius:var(--radius-full); width:auto;">
               <option value="newest">Newest First</option>
+              <option value="distance">Nearest First</option>
               <option value="discount">Biggest Discount</option>
               <option value="price_low">Price: Low to High</option>
               <option value="price_high">Price: High to Low</option>
@@ -210,6 +213,7 @@
         <!-- Category Pills -->
         <div class="category-filter-bar" id="categoryFilterBar">
           <button class="cat-pill active" data-category="all">✨ All Surplus</button>
+          <button class="cat-pill" data-category="surprise">🎁 Surprise Boxes</button>
           <button class="cat-pill" data-category="bakery">🥐 Bakery</button>
           <button class="cat-pill" data-category="meals">🍲 Meals</button>
           <button class="cat-pill" data-category="desserts">🍰 Desserts</button>
@@ -389,107 +393,35 @@
       </div>
     </section>
 
-    <!-- ==================== IMPACT STATS ==================== -->
+    <!-- ==================== IMPACT STATS (LIVE FROM DATABASE) ==================== -->
     <section class="section impact" id="impact" aria-labelledby="impactHeading">
       <div class="container">
         <div class="impact-inner">
-          <span class="section-label">Our Impact</span>
+          <span class="section-label">Live Impact</span>
           <h2 class="section-title" id="impactHeading">Every meal rescued makes a difference.</h2>
-          <p class="section-subtitle">Together, we're building a community where good food never goes to waste.</p>
+          <p class="section-subtitle">Real numbers updated directly from completed pickups on our platform.</p>
 
           <div class="stats-grid">
 
             <div class="stat-card reveal">
               <div class="stat-icon" aria-hidden="true">🍽️</div>
-              <div
-                class="stat-value"
-                data-count="12450"
-                data-suffix="+"
-                aria-label="12,450+ meals rescued"
-              >0</div>
+              <div class="stat-value" id="liveStatMeals">0</div>
               <div class="stat-label">Meals Rescued</div>
             </div>
 
             <div class="stat-card reveal">
               <div class="stat-icon" aria-hidden="true">🌍</div>
-              <div
-                class="stat-value"
-                data-count="8200"
-                data-suffix=" kg"
-                aria-label="8,200 kg food saved"
-              >0</div>
-              <div class="stat-label">Food Saved from Waste</div>
+              <div class="stat-value" id="liveStatKg">0 kg</div>
+              <div class="stat-label">Estimated Food Saved</div>
             </div>
 
             <div class="stat-card reveal">
-              <div class="stat-icon" aria-hidden="true">💚</div>
-              <div
-                class="stat-value"
-                data-count="18.4"
-                data-prefix="₹"
-                data-suffix="L"
-                aria-label="₹18.4 lakh value recovered"
-              >0</div>
-              <div class="stat-label">Value Recovered</div>
+              <div class="stat-icon" aria-hidden="true">🏪</div>
+              <div class="stat-value" id="liveStatPartners">0</div>
+              <div class="stat-label">Active Partners</div>
             </div>
 
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== TESTIMONIALS ==================== -->
-    <section class="section testimonials" id="testimonials" aria-labelledby="testimonialHeading">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-label">People Love It</span>
-          <h2 class="section-title" id="testimonialHeading">Heard it from our community.</h2>
-          <p class="section-subtitle">Real stories from customers and businesses making a difference, one box at a time.</p>
-        </div>
-        <div class="testimonials-grid">
-
-          <article class="testimonial-card reveal">
-            <div class="testimonial-stars" aria-label="5 star rating">★★★★★</div>
-            <blockquote class="testimonial-text">
-              "I found a bakery box for ₹149 that easily had ₹400+ worth of food. Everything was incredibly fresh. Genuinely shocked by the quality."
-            </blockquote>
-            <div class="testimonial-author">
-              <div class="author-avatar" aria-hidden="true">AR</div>
-              <div>
-                <div class="author-name">Aarav R.</div>
-                <div class="author-role">Customer · Chandigarh</div>
-              </div>
-            </div>
-          </article>
-
-          <article class="testimonial-card reveal">
-            <div class="testimonial-stars" aria-label="5 star rating">★★★★★</div>
-            <blockquote class="testimonial-text">
-              "Such a simple idea. I get affordable food and feel better knowing it isn't going to waste. The dessert box from last week was amazing."
-            </blockquote>
-            <div class="testimonial-author">
-              <div class="author-avatar" aria-hidden="true">MK</div>
-              <div>
-                <div class="author-name">Mehak K.</div>
-                <div class="author-role">Student · Panjab University</div>
-              </div>
-            </div>
-          </article>
-
-          <article class="testimonial-card reveal">
-            <div class="testimonial-stars" aria-label="5 star rating">★★★★★</div>
-            <blockquote class="testimonial-text">
-              "Too Fresh To Waste helped us turn our end-of-day surplus into real revenue. Setup took 10 minutes. We listed our first box the same evening."
-            </blockquote>
-            <div class="testimonial-author">
-              <div class="author-avatar" aria-hidden="true">PS</div>
-              <div>
-                <div class="author-name">Priya S.</div>
-                <div class="author-role">Owner · The Morning Oven Café</div>
-              </div>
-            </div>
-          </article>
-
         </div>
       </div>
     </section>
@@ -622,9 +554,10 @@
           </div>
         </div>
 
-        <p id="resModalDesc" style="font-size:0.9rem; color:var(--color-text-secondary); margin-bottom:16px; line-height:1.5;">
+        <p id="resModalDesc" style="font-size:0.9rem; color:var(--color-text-secondary); margin-bottom:10px; line-height:1.5;">
           Freshly baked artisan pastries, croissants and rolls prepared today.
         </p>
+        <div id="resModalDietaryInfo" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; font-size:0.78rem;"></div>
 
         <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:var(--radius-md); padding:12px 16px; margin-bottom:18px; font-size:0.85rem;">
           <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
@@ -682,6 +615,7 @@
   </div>
 
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="assets/js/config.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/realtime.js"></script>

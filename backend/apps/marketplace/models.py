@@ -9,6 +9,7 @@ Defines:
 """
 
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -68,8 +69,32 @@ class Restaurant(models.Model):
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
-        default='active',
+        default='pending',
         db_index=True,
+    )
+    # FSSAI compliance (checked by admin before approval)
+    fssai_number = models.CharField(
+        max_length=14,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text='14-digit FSSAI license/registration number',
+    )
+    fssai_verified = models.BooleanField(default=False)
+    fssai_verified_at = models.DateTimeField(null=True, blank=True)
+    fssai_verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='verified_restaurants',
+    )
+    # Prepared for Razorpay Route marketplace split payouts
+    razorpay_account_id = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        help_text='Linked Razorpay Route account ID (acc_...) for automated splits',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -101,6 +126,13 @@ class FoodListing(models.Model):
         ('inactive', 'Inactive'),
         ('sold_out', 'Sold Out'),
         ('expired', 'Expired'),
+    ]
+
+    DIETARY_CHOICES = [
+        ('veg', 'Vegetarian'),
+        ('non_veg', 'Non-Vegetarian'),
+        ('egg', 'Contains Egg'),
+        ('vegan', 'Vegan'),
     ]
 
     restaurant = models.ForeignKey(
@@ -160,6 +192,23 @@ class FoodListing(models.Model):
         choices=STATUS_CHOICES,
         default='active',
         db_index=True,
+    )
+    dietary_type = models.CharField(
+        max_length=15,
+        choices=DIETARY_CHOICES,
+        default='veg',
+        db_index=True,
+    )
+    allergens = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Comma-separated allergens e.g. gluten,dairy,nuts,soy,eggs',
+    )
+    is_surprise_box = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text='True for quick Surprise Box listings',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -239,6 +288,10 @@ class Booking(models.Model):
     )
     unit_price = models.DecimalField(max_digits=8, decimal_places=2)
     total_amount = models.DecimalField(max_digits=8, decimal_places=2)
+    # Platform commission tracking (server-calculated)
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('15.00'))
+    commission_amount = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0.00'))
+    restaurant_payout_amount = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0.00'))
     status = models.CharField(
         max_length=25,
         choices=STATUS_CHOICES,
