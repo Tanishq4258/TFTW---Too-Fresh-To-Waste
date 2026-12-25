@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -26,6 +27,7 @@ from tftw_project.asgi import application
 
 class Part1SecurityTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.admin_pw = secrets.token_urlsafe(18)
         self.admin = User.objects.create_superuser(
             email="sec_admin@example.local",
@@ -352,6 +354,7 @@ class Part1WebSocketSecurityTests(TransactionTestCase):
 
 class Part2FeatureTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.admin = User.objects.create_superuser(
             email="p2_admin@example.local",
             password=secrets.token_urlsafe(16),
@@ -603,3 +606,107 @@ class Part2FeatureTests(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertTrue(resp.json()["whatsapp_opt_in"])
         self.assertEqual(resp.json()["whatsapp_phone"], "+919800000000")
+
+
+class RedisCachingTests(TestCase):
+    """Tests response caching, instant invalidation, and graceful Redis outage fallback."""
+
+    def setUp(self):
+        cache.clear()
+        self.owner = User.objects.create_user(
+            email="cache_owner@example.local",
+            password=secrets.token_urlsafe(16),
+            first_name="Cache",
+            last_name="Owner",
+            account_type="restaurant",
+            email_verified=True,
+        )
+        self.customer = User.objects.create_user(
+            email="cache_cust@example.local",
+            password=secrets.token_urlsafe(16),
+            first_name="Cache",
+            last_name="Cust",
+            account_type="customer",
+            email_verified=True,
+        )
+        self.restaurant = Restaurant.objects.create(
+            owner=self.owner,
+            business_name="Fast Bakery",
+            description="Cached fresh food",
+            category="Bakery",
+            address="Sector 17",
+            city="Chandigarh",
+            latitude=Decimal("30.740000"),
+            longitude=Decimal("76.780000"),
+            fssai_number="12345678901234",
+            fssai_verified=True,
+            status="active",
+        )
+        self.listing = FoodListing.objects.create(
+            restaurant=self.restaurant,
+            name="Fast Box",
+            description="Warm box",
+            category="bakery",
+            original_price=Decimal("300.00"),
+            discounted_price=Decimal("100.00"),
+            quantity=5,
+            quantity_available=5,
+            pickup_start="11:00 PM",
+            pickup_end="11:59 PM",
+            status="active",
+        )
+        self.anon = APIClient()
+        self.owner_client = APIClient()
+        self.owner_client.force_authenticate(user=self.owner)
+        self.cust_client = APIClient()
+        self.cust_client.force_authenticate(user=self.customer)
+
+    def test_listings_cache_hit_shared_across_coords_and_invalidated_on_booking(self):
+        r1 = self.anon.get("/api/listings/?lat=30.74&lng=76.78&sort=distance")
+        self.assertEqual(r1.status_code, status.HTTP_200_OK)
+        self.assertEqual(r1["X-Cache"], "MISS")
+        self.assertEqual(r1.json()[0]["quantity_available"], 5)
+
+        # Different coordinates still reuse cached base listing data
+        r2 = self.anon.get("/api/listings/?lat=30.70&lng=76.70&sort=distance")
+        self.assertEqual(r2.status_code, status.HTTP_200_OK)
+        self.assertEqual(r2["X-Cache"], "HIT")
+        self.assertNotEqual(r1.json()[0]["distance_km"], r2.json()[0]["distance_km"])
+
+        # Booking immediately invalidates the listings cache
+        b = self.cust_client.post("/api/bookings/", {
+            "listing_id": self.listing.id,
+            "quantity": 2,
+            "payment_method": "CASH_ON_PICKUP",
+        }, format="json")
+        self.assertEqual(b.status_code, status.HTTP_201_CREATED)
+
+        r3 = self.anon.get("/api/listings/")
+        self.assertEqual(r3["X-Cache"], "MISS")
+        self.assertEqual(r3.json()[0]["quantity_available"], 3)
+
+    def test_restaurants_and_stats_cache_hit_and_invalidation(self):
+        # Restaurants
+        r1 = self.anon.get("/api/restaurants/")
+        r2 = self.anon.get("/api/restaurants/")
+        self.assertEqual(r1["X-Cache"], "MISS")
+        self.assertEqual(r2["X-Cache"], "HIT")
+
+        self.owner_client.patch(f"/api/restaurants/{self.restaurant.id}/", {"description": "Updated"}, format="json")
+        r3 = self.anon.get("/api/restaurants/")
+        self.assertEqual(r3["X-Cache"], "MISS")
+        self.assertEqual(r3.json()[0]["description"], "Updated")
+
+        # Stats
+        s1 = self.anon.get("/api/stats/")
+        s2 = self.anon.get("/api/stats/")
+        self.assertEqual(s1["X-Cache"], "MISS")
+        self.assertEqual(s2["X-Cache"], "HIT")
+
+    def test_api_keeps_working_if_redis_cache_errors(self):
+        with patch("apps.marketplace.cache_utils.cache.get", side_effect=ConnectionError("Redis down")):
+            with patch("apps.marketplace.cache_utils.cache.set", side_effect=ConnectionError("Redis down")):
+                resp = self.anon.get("/api/listings/")
+                self.assertEqual(resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(len(resp.json()), 1)
+                self.assertEqual(resp["X-Cache"], "MISS")

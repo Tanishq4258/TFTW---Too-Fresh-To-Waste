@@ -145,14 +145,25 @@ else:
         }
     }
 
-# ─── Cache (for rate limiting) ────────────────────────────────────────────────
-# Uses local-memory cache by default; configure Redis in production for multi-worker
-REDIS_URL = os.getenv('REDIS_URL', '')
+# ─── Cache (Redis in production/Docker; safe LocMem fallback locally) ─────────
+# Used for rate limiting, pickup-code lockout, AND public API response caching.
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+CACHE_DEFAULT_TIMEOUT = int(os.getenv('CACHE_DEFAULT_TIMEOUT', '300'))
+LISTINGS_CACHE_TTL = int(os.getenv('LISTINGS_CACHE_TTL', '60'))
+RESTAURANTS_CACHE_TTL = int(os.getenv('RESTAURANTS_CACHE_TTL', '120'))
+STATS_CACHE_TTL = int(os.getenv('STATS_CACHE_TTL', '60'))
+
 if REDIS_URL:
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.redis.RedisCache',
             'LOCATION': REDIS_URL,
+            'TIMEOUT': CACHE_DEFAULT_TIMEOUT,
+            'KEY_PREFIX': 'tftw',
+            'OPTIONS': {
+                'socket_connect_timeout': 2,
+                'socket_timeout': 2,
+            },
         }
     }
 else:
@@ -160,6 +171,7 @@ else:
         'default': {
             'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
             'LOCATION': 'tftw-auth-cache',
+            'TIMEOUT': CACHE_DEFAULT_TIMEOUT,
         }
     }
 

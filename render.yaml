@@ -28,6 +28,16 @@ services:
         fromDatabase:
           name: tftw-database
           property: connectionString
+      - key: REDIS_URL
+        sync: false
+      - key: CACHE_DEFAULT_TIMEOUT
+        value: "300"
+      - key: LISTINGS_CACHE_TTL
+        value: "60"
+      - key: RESTAURANTS_CACHE_TTL
+        value: "120"
+      - key: STATS_CACHE_TTL
+        value: "60"
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: RAZORPAY_KEY_ID

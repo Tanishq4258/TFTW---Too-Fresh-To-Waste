@@ -28,6 +28,20 @@ from .serializers import (
 )
 from .permissions import IsAdminRole, IsRestaurantRole
 from .realtime import broadcast_marketplace_event, send_booking_event
+from .cache_utils import (
+    NS_LISTINGS,
+    NS_RESTAURANTS,
+    STATS_CACHE_KEY,
+    safe_cache_get,
+    safe_cache_set,
+    make_cache_key,
+    invalidate_listings_cache,
+    invalidate_restaurants_cache,
+    invalidate_stats_cache,
+    listings_ttl,
+    restaurants_ttl,
+    stats_ttl,
+)
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -83,6 +97,7 @@ def _expire_stale_listings():
     
     if to_update:
         FoodListing.objects.bulk_update(to_update, ['status'])
+        invalidate_listings_cache()
 
 
 # ─── RESTAURANT PROFILE VIEWS ──────────────────────────────────────────────────
@@ -98,15 +113,25 @@ class RestaurantListCreateView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request):
-        city = request.query_params.get('city')
-        search = request.query_params.get('search')
+        city = (request.query_params.get('city') or '').strip()
+        search = (request.query_params.get('search') or '').strip()
+        cache_key = make_cache_key(NS_RESTAURANTS, {'city': city.lower(), 'search': search.lower()})
+        cached = safe_cache_get(cache_key)
+        if cached is not None:
+            resp = Response(cached, status=status.HTTP_200_OK)
+            resp['X-Cache'] = 'HIT'
+            return resp
+
         qs = Restaurant.objects.filter(status='active')
         if city:
             qs = qs.filter(city__iexact=city)
         if search:
             qs = qs.filter(Q(business_name__icontains=search) | Q(description__icontains=search))
-        serializer = RestaurantSerializer(qs, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        data = RestaurantSerializer(qs, many=True).data
+        safe_cache_set(cache_key, data, timeout=restaurants_ttl())
+        resp = Response(data, status=status.HTTP_200_OK)
+        resp['X-Cache'] = 'MISS'
+        return resp
 
     def post(self, request):
         user = request.user
@@ -127,6 +152,7 @@ class RestaurantListCreateView(APIView):
             if user.account_type != 'restaurant' and not (user.is_staff or user.is_superuser):
                 user.account_type = 'restaurant'
                 user.save(update_fields=['account_type'])
+            invalidate_restaurants_cache(restaurant.id)
             return Response(RestaurantSerializer(restaurant).data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -142,12 +168,23 @@ class RestaurantDetailView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request, pk):
+        user = request.user
+        is_anon = not user.is_authenticated
+        cache_key = f"tftw:restaurant:{pk}"
+
+        # Fast cached path for anonymous public visitors (active restaurants only)
+        if is_anon:
+            cached = safe_cache_get(cache_key)
+            if cached is not None:
+                resp = Response(cached, status=status.HTTP_200_OK)
+                resp['X-Cache'] = 'HIT'
+                return resp
+
         try:
             restaurant = Restaurant.objects.get(pk=pk)
         except Restaurant.DoesNotExist:
             return Response({"error": "Restaurant not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        user = request.user
         is_owner_or_admin = bool(
             user.is_authenticated and (
                 restaurant.owner_id == user.id
@@ -165,7 +202,12 @@ class RestaurantDetailView(APIView):
         # Include active listings
         listings = restaurant.listings.filter(status='active')
         data['listings'] = FoodListingSerializer(listings, many=True).data
-        return Response(data, status=status.HTTP_200_OK)
+
+        if restaurant.status == 'active':
+            safe_cache_set(cache_key, data, timeout=restaurants_ttl())
+        resp = Response(data, status=status.HTTP_200_OK)
+        resp['X-Cache'] = 'MISS'
+        return resp
 
     def patch(self, request, pk):
         try:
@@ -189,6 +231,7 @@ class RestaurantDetailView(APIView):
         serializer = RestaurantSerializer(restaurant, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
+            invalidate_restaurants_cache(restaurant.id)
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -241,6 +284,7 @@ class MyRestaurantProfileView(APIView):
         serializer = RestaurantSerializer(restaurant, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
+            invalidate_restaurants_cache(restaurant.id)
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -258,75 +302,99 @@ class FoodListingListCreateView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request):
-        _expire_stale_listings()
-        qs = FoodListing.objects.filter(status='active', restaurant__status='active')
-
-        # Filters
-        category = request.query_params.get('category')
-        search = request.query_params.get('search')
-        city = request.query_params.get('city')
-        max_price = request.query_params.get('max_price')
-        dietary_type = request.query_params.get('dietary_type')
-        is_surprise_box = request.query_params.get('is_surprise_box')
-        allergen_exclude = request.query_params.get('allergen_exclude')
-        sort = request.query_params.get('sort', 'newest')
+        # Filters (lat/lng are applied AFTER reading the cache so all nearby users share hits)
+        category = (request.query_params.get('category') or '').strip()
+        search = (request.query_params.get('search') or '').strip()
+        city = (request.query_params.get('city') or '').strip()
+        max_price = (request.query_params.get('max_price') or '').strip()
+        dietary_type = (request.query_params.get('dietary_type') or '').strip()
+        is_surprise_box = (request.query_params.get('is_surprise_box') or '').strip().lower()
+        allergen_exclude = (request.query_params.get('allergen_exclude') or '').strip().lower()
+        sort = (request.query_params.get('sort') or 'newest').strip()
         lat_param = request.query_params.get('lat')
         lng_param = request.query_params.get('lng')
 
-        if category and category != 'all':
-            qs = qs.filter(category=category)
-        if dietary_type and dietary_type != 'all':
-            qs = qs.filter(dietary_type=dietary_type)
-        if is_surprise_box in ('true', '1', 'yes'):
-            qs = qs.filter(is_surprise_box=True)
-        if search:
-            qs = qs.filter(
-                Q(name__icontains=search) |
-                Q(description__icontains=search) |
-                Q(restaurant__business_name__icontains=search)
-            )
-        if city:
-            qs = qs.filter(restaurant__city__iexact=city)
-        if max_price:
-            try:
-                qs = qs.filter(discounted_price__lte=Decimal(max_price))
-            except Exception:
-                pass
-        if allergen_exclude:
-            for alg in [a.strip().lower() for a in allergen_exclude.split(',') if a.strip()]:
-                qs = qs.exclude(allergens__icontains=alg)
+        base_sort = 'newest' if sort == 'distance' else sort
+        cache_key = make_cache_key(NS_LISTINGS, {
+            'category': category,
+            'search': search.lower(),
+            'city': city.lower(),
+            'max_price': max_price,
+            'dietary_type': dietary_type,
+            'is_surprise_box': is_surprise_box in ('true', '1', 'yes'),
+            'allergen_exclude': allergen_exclude,
+            'sort': base_sort,
+        })
 
-        qs = qs.select_related('restaurant')
+        base_data = safe_cache_get(cache_key)
+        cache_status = 'HIT'
 
-        if sort == 'price_low':
-            qs = qs.order_by('discounted_price')
-        elif sort == 'price_high':
-            qs = qs.order_by('-discounted_price')
-        elif sort == 'discount':
-            qs = qs.order_by(F('original_price') - F('discounted_price')).reverse()
-        else:
-            qs = qs.order_by('-created_at')
+        if base_data is None:
+            cache_status = 'MISS'
+            _expire_stale_listings()
+            qs = FoodListing.objects.filter(status='active', restaurant__status='active')
 
-        # Compute Haversine distance when user coordinates are provided
-        listings = list(qs)
-        distances = {}
+            if category and category != 'all':
+                qs = qs.filter(category=category)
+            if dietary_type and dietary_type != 'all':
+                qs = qs.filter(dietary_type=dietary_type)
+            if is_surprise_box in ('true', '1', 'yes'):
+                qs = qs.filter(is_surprise_box=True)
+            if search:
+                qs = qs.filter(
+                    Q(name__icontains=search) |
+                    Q(description__icontains=search) |
+                    Q(restaurant__business_name__icontains=search)
+                )
+            if city:
+                qs = qs.filter(restaurant__city__iexact=city)
+            if max_price:
+                try:
+                    qs = qs.filter(discounted_price__lte=Decimal(max_price))
+                except Exception:
+                    pass
+            if allergen_exclude:
+                for alg in [a.strip() for a in allergen_exclude.split(',') if a.strip()]:
+                    qs = qs.exclude(allergens__icontains=alg)
+
+            qs = qs.select_related('restaurant')
+
+            if base_sort == 'price_low':
+                qs = qs.order_by('discounted_price')
+            elif base_sort == 'price_high':
+                qs = qs.order_by('-discounted_price')
+            elif base_sort == 'discount':
+                qs = qs.order_by(F('original_price') - F('discounted_price')).reverse()
+            else:
+                qs = qs.order_by('-created_at')
+
+            base_data = FoodListingSerializer(list(qs), many=True).data
+            safe_cache_set(cache_key, base_data, timeout=listings_ttl())
+
+        # Compute per-user Haversine distance in memory without fragmenting the cache
         if lat_param and lng_param:
             try:
                 user_lat = float(lat_param)
                 user_lng = float(lng_param)
-                for item in listings:
-                    if item.restaurant.latitude is not None and item.restaurant.longitude is not None:
-                        distances[item.id] = _haversine_km(
-                            user_lat, user_lng,
-                            item.restaurant.latitude, item.restaurant.longitude,
-                        )
+                items = []
+                for row in base_data:
+                    item = dict(row)
+                    rlat = item.get('restaurant_latitude')
+                    rlng = item.get('restaurant_longitude')
+                    if rlat is not None and rlng is not None:
+                        item['distance_km'] = round(_haversine_km(user_lat, user_lng, rlat, rlng), 2)
+                    items.append(item)
                 if sort == 'distance':
-                    listings.sort(key=lambda x: distances.get(x.id, float('inf')))
+                    items.sort(key=lambda x: x['distance_km'] if x.get('distance_km') is not None else float('inf'))
+                resp = Response(items, status=status.HTTP_200_OK)
+                resp['X-Cache'] = cache_status
+                return resp
             except (ValueError, TypeError):
                 pass
 
-        serializer = FoodListingSerializer(listings, many=True, context={'distances': distances})
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        resp = Response(base_data, status=status.HTTP_200_OK)
+        resp['X-Cache'] = cache_status
+        return resp
 
     def post(self, request):
         user = request.user
@@ -362,6 +430,7 @@ class FoodListingListCreateView(APIView):
         if serializer.is_valid():
             listing = serializer.save(restaurant=restaurant)
             listing_data = FoodListingSerializer(listing).data
+            invalidate_listings_cache(listing.id)
 
             # Broadcast safe public listing event to authenticated clients
             if restaurant.status == 'active' and listing.status == 'active':
@@ -383,11 +452,22 @@ class FoodListingDetailView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request, pk):
+        cache_key = f"tftw:listing:{pk}"
+        cached = safe_cache_get(cache_key)
+        if cached is not None:
+            resp = Response(cached, status=status.HTTP_200_OK)
+            resp['X-Cache'] = 'HIT'
+            return resp
+
         try:
-            listing = FoodListing.objects.get(pk=pk)
+            listing = FoodListing.objects.select_related('restaurant').get(pk=pk)
         except FoodListing.DoesNotExist:
             return Response({"error": "Listing not found."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(FoodListingSerializer(listing).data, status=status.HTTP_200_OK)
+        data = FoodListingSerializer(listing).data
+        safe_cache_set(cache_key, data, timeout=listings_ttl())
+        resp = Response(data, status=status.HTTP_200_OK)
+        resp['X-Cache'] = 'MISS'
+        return resp
 
     def patch(self, request, pk):
         try:
@@ -412,6 +492,7 @@ class FoodListingDetailView(APIView):
                 updated.save(update_fields=['status'])
 
             updated_data = FoodListingSerializer(updated).data
+            invalidate_listings_cache(updated.id)
             broadcast_marketplace_event("listing_updated", updated_data)
             return Response(updated_data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -429,6 +510,7 @@ class FoodListingDetailView(APIView):
 
         listing.status = 'inactive'
         listing.save(update_fields=['status'])
+        invalidate_listings_cache(listing.id)
         broadcast_marketplace_event("listing_deleted", {"id": listing.id})
         return Response({"message": "Listing deactivated successfully."}, status=status.HTTP_200_OK)
 
@@ -485,6 +567,7 @@ class QuickSurpriseBoxView(APIView):
         if serializer.is_valid():
             listing = serializer.save(restaurant=restaurant, is_surprise_box=True)
             listing_data = FoodListingSerializer(listing).data
+            invalidate_listings_cache(listing.id)
             if restaurant.status == 'active' and listing.status == 'active':
                 broadcast_marketplace_event("listing_created", listing_data)
             return Response(listing_data, status=status.HTTP_201_CREATED)
@@ -552,6 +635,7 @@ class BookingListCreateView(APIView):
         try:
             booking = serializer.save()
             booking_data = BookingSerializer(booking, context={'request': request}).data
+            invalidate_listings_cache(booking.listing_id)
 
             # Send strictly role-scoped real-time events (never leaks pickup codes/PII)
             send_booking_event("booking_created", booking)
@@ -685,6 +769,7 @@ class BookingStatusUpdateView(APIView):
                 )
 
         updated_booking_data = BookingSerializer(booking, context={'request': request}).data
+        invalidate_listings_cache(booking.listing_id)
 
         # Send role-scoped real-time status update
         send_booking_event("booking_status_changed", booking)
@@ -761,6 +846,7 @@ class VerifyPickupView(APIView):
         except Exception:
             pass
 
+        invalidate_stats_cache()
         send_booking_event("booking_status_changed", booking)
         return Response({
             "success": True,
@@ -1003,6 +1089,12 @@ class PublicStatsView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        cached = safe_cache_get(STATS_CACHE_KEY)
+        if cached is not None:
+            resp = Response(cached, status=status.HTTP_200_OK)
+            resp['X-Cache'] = 'HIT'
+            return resp
+
         _expire_stale_listings()
         completed_agg = Booking.objects.filter(status='COMPLETED').aggregate(
             meals=Sum('quantity'),
@@ -1012,13 +1104,17 @@ class PublicStatsView(APIView):
         value_recovered = float(completed_agg['value'] or 0)
         active_partners = Restaurant.objects.filter(status='active').count()
         active_listings = FoodListing.objects.filter(status='active', restaurant__status='active').count()
-        return Response({
+        data = {
             'meals_rescued': meals_rescued,
             'estimated_kg_saved': round(meals_rescued * 0.65, 1),
             'value_recovered': round(value_recovered, 2),
             'active_partners': active_partners,
             'active_listings': active_listings,
-        }, status=status.HTTP_200_OK)
+        }
+        safe_cache_set(STATS_CACHE_KEY, data, timeout=stats_ttl())
+        resp = Response(data, status=status.HTTP_200_OK)
+        resp['X-Cache'] = 'MISS'
+        return resp
 
 
 class AdminRestaurantStatusToggleView(APIView):
@@ -1068,6 +1164,7 @@ class AdminRestaurantStatusToggleView(APIView):
 
         if update_fields:
             restaurant.save(update_fields=list(dict.fromkeys(update_fields)))
+            invalidate_restaurants_cache(restaurant.id)
         return Response(RestaurantSerializer(restaurant).data, status=status.HTTP_200_OK)
 
 

@@ -42,6 +42,7 @@ from apps.marketplace.models import FoodListing, Booking, Notification
 from apps.marketplace.serializers import BookingSerializer
 from apps.marketplace.permissions import IsAdminRole
 from apps.marketplace.realtime import broadcast_marketplace_event, send_booking_event
+from apps.marketplace.cache_utils import invalidate_listings_cache
 
 logger = logging.getLogger('payments')
 
@@ -180,6 +181,9 @@ class CreatePaymentOrderView(APIView):
                     transfer_status='pending_transfer' if transfers else 'not_configured',
                     status='PAYMENT_PENDING',
                 )
+
+            # Stock decreased — refresh cached listings & stats immediately
+            invalidate_listings_cache(listing.id)
 
             # Return response for frontend Razorpay checkout
             return Response({
@@ -699,6 +703,9 @@ class AdminRefundView(APIView):
                 type='status_update',
                 related_booking=booking,
             )
+
+        # Stock restored — refresh cached listings & stats immediately
+        invalidate_listings_cache(booking.listing_id)
 
         # Send role-scoped real-time update
         send_booking_event("booking_status_changed", booking)
